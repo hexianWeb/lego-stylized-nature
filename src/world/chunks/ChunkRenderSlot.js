@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import ChunkSurfaceGrid from './ChunkSurfaceGrid.js'
 import ChunkColumnTransition from './ChunkColumnTransition.js'
 import {
   getRenderChunkKey,
@@ -139,8 +140,8 @@ export default class ChunkRenderSlot {
     }
   }
 
-  updateTransition(deltaSeconds) {
-    return this.columnTransition?.update(deltaSeconds) ?? true
+  updateTransition(deltaSeconds, altitudeScale = 1) {
+    return this.columnTransition?.update(deltaSeconds, altitudeScale) ?? true
   }
 
   resetTransition() {
@@ -172,6 +173,7 @@ export default class ChunkRenderSlot {
     coord,
     terrainMap,
     placements,
+    compact = null,
     aoValues = null,
     poolIndex,
     prefabs,
@@ -181,8 +183,9 @@ export default class ChunkRenderSlot {
     this.resetTransition()
     this.coord = { ...coord }
     this.origin = getRenderChunkOrigin(coord, this.chunkSize)
-    this.terrainMap = terrainMap
-    this.placements = placements
+    this.terrainMap = compact ? new ChunkSurfaceGrid(compact) : terrainMap
+    this.placements = placements ?? []
+    this.prefabDetail = compact?.prefabDetail
     this.prefabsBuiltForKey = null
     this.prefabBuildMs = 0
     this.setPrefabsVisible(false)
@@ -198,6 +201,14 @@ export default class ChunkRenderSlot {
     this.updateWorldPosition(debugSpacing)
 
     const started = performance.now()
+    if (compact) {
+      this.terrainRenderer.install(compact.terrain, compact.histogram)
+      this.waterRenderer?.install(compact.water)
+      this.lavaRenderer?.install(compact.lava)
+      this.buildTimings.instancesMs = performance.now() - started
+      this.syncOverlayVisibility()
+      return
+    }
     if (aoValues) {
       this.heightfieldAO.setValues(aoValues)
     }

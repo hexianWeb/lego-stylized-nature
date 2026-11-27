@@ -21,6 +21,7 @@ export default class VoxelClouds {
     this.fieldSize = (this.radius * 2 + 1) * this.cellsPerChunk
     this.mask = new Uint8Array(this.fieldSize ** 2)
     this.chunkMasks = new Map()
+    this.highTiles = new Map()
     this.centerCoord = null
     this.visible = true
 
@@ -85,7 +86,7 @@ export default class VoxelClouds {
     }
   }
 
-  update(center) {
+  update(center, expanded = false, deadline = Infinity) {
     if (!center) return
     if (this.seed !== this.config.seed) {
       this.seed = this.config.seed
@@ -93,10 +94,64 @@ export default class VoxelClouds {
       this.chunkMasks.clear()
       this.centerCoord = null
     }
+    if (expanded) {
+      this.updateHighTiles(center, deadline)
+      return
+    }
+    if (this.highCenter) this.clearHighTiles()
     if (this.centerCoord?.x !== center.x || this.centerCoord?.z !== center.z) {
       this.rebuild(center)
     }
     this.refresh(this.visible)
+  }
+
+  // Keep the existing continuous low-altitude cloud mesh as cover while
+  // progressively meshing the wider layer. Each high tile has bounded cost.
+  updateHighTiles(center, deadline) {
+    if (this.highCenter?.x !== center.x || this.highCenter?.z !== center.z) {
+      this.highCenter = { ...center }
+      const coords = getChunkWindowCoords(center, this.placeholder.highRadius)
+      const required = new Set(coords.map(getRenderChunkKey))
+      for (const [key, tile] of this.highTiles) {
+        if (required.has(key)) continue
+        this.disposeTile(tile)
+        this.highTiles.delete(key)
+      }
+      this.highPending = coords.filter(coord => !this.highTiles.has(getRenderChunkKey(coord)))
+    }
+    const visible = this.visible && !this.config.chunks.debugSpacing
+    // The low mesh stays anchored at its last center; omit overlapping tiles
+    // until that entire footprint has replacements.
+    const low = this.mesh.visible && this.centerCoord
+    if (this.highPending.length && performance.now() < deadline) {
+      const coord = this.highPending.shift()
+      const mask = this.sampleChunk(coord)
+      const geometry = createCloudLayerGeometry({ mask, width: this.cellsPerChunk, depth: this.cellsPerChunk,
+        cellSize: this.cellSize, thickness: this.thickness })
+      const tile = new THREE.Mesh(geometry, this.mesh.material)
+      tile.position.set(coord.x * this.chunkSpan, this.height, coord.z * this.chunkSpan)
+      tile.userData.coord = coord
+      this.mesh.parent.add(tile)
+      this.highTiles.set(getRenderChunkKey(coord), tile)
+    }
+    if (!this.highPending.length || !visible) this.mesh.visible = false
+    for (const tile of this.highTiles.values()) {
+      const { x, z } = tile.userData.coord
+      const distance = low ? Math.max(Math.abs(x - low.x), Math.abs(z - low.z)) : Infinity
+      tile.visible = visible && (!this.mesh.visible || distance <= this.windowRadius || distance > this.radius)
+    }
+  }
+
+  disposeTile(tile) {
+    tile.dispatchEvent({ type: 'dispose' })
+    tile.geometry.dispose()
+    tile.removeFromParent()
+  }
+
+  clearHighTiles() {
+    for (const tile of this.highTiles.values()) this.disposeTile(tile)
+    this.highTiles.clear()
+    this.highCenter = null
   }
 
   rebuild(center) {
@@ -143,6 +198,7 @@ export default class VoxelClouds {
   }
 
   reset() {
+    this.clearHighTiles()
     this.chunkMasks.clear()
     this.centerCoord = null
     this.mesh.visible = false
@@ -151,6 +207,7 @@ export default class VoxelClouds {
   }
 
   dispose() {
+    this.clearHighTiles()
     this.releaseGeometry()
     this.chunkMasks.clear()
     this.mesh.removeFromParent()

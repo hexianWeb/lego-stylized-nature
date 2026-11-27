@@ -16,6 +16,9 @@ async function validate() {
   run.disabled = true
   const errors = [], records = [], undo = []
   let experience, measuring = false, compiles = 0, warmupCompiles = 0, writesMs = 0
+  let brickUploadMs = 0
+  const mapped = new WeakMap()
+  const brickBuffer = label => label === 'brickRecord' || label === 'liquidOffset'
   function observe(object, name, wrap) {
     const previous = object[name]
     object[name] = wrap(previous)
@@ -24,7 +27,10 @@ async function validate() {
   try {
     for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
       observe(GPUDevice.prototype, name, orig => function (descriptor) {
-        if (descriptor.vertex.buffers?.some(b => b?.stepMode === 'instance'
+        // Prefabs also carry the per-vertex float aColorMode; compact terrain
+        // now shares the same uint32x4 instance layout.
+        if (descriptor.vertex.buffers?.some(b => b?.stepMode !== 'instance' && b?.attributes.some(a => a.format === 'float32'))
+          && descriptor.vertex.buffers.some(b => b?.stepMode === 'instance'
           && b.attributes.some(a => a.format === 'uint32x4') && b.arrayStride === 16)) {
           if (measuring) compiles++
           else warmupCompiles++
@@ -33,10 +39,25 @@ async function validate() {
       })
     }
     observe(GPUQueue.prototype, 'writeBuffer', orig => function (buffer, ...args) {
-      if (!measuring || !buffer.label.startsWith('PrefabRecord:')) return orig.call(this, buffer, ...args)
+      if (!measuring || (!buffer.label.startsWith('PrefabRecord:') && !brickBuffer(buffer.label))) return orig.call(this, buffer, ...args)
       const start = performance.now()
       orig.call(this, buffer, ...args)
-      writesMs += performance.now() - start
+      if (brickBuffer(buffer.label)) brickUploadMs += performance.now() - start
+      else writesMs += performance.now() - start
+    })
+    observe(GPUDevice.prototype, 'createBuffer', orig => function (descriptor) {
+      if (!measuring || !descriptor.mappedAtCreation || !brickBuffer(descriptor.label)) return orig.call(this, descriptor)
+      const start = performance.now()
+      const buffer = orig.call(this, descriptor)
+      mapped.set(buffer, start)
+      return buffer
+    })
+    observe(GPUBuffer.prototype, 'unmap', orig => function () {
+      orig.call(this)
+      if (mapped.has(this)) {
+        brickUploadMs += performance.now() - mapped.get(this)
+        mapped.delete(this)
+      }
     })
     observe(GPUAdapter.prototype, 'requestDevice', orig => async function (...args) {
       const device = await orig.apply(this, args)
@@ -50,7 +71,7 @@ async function validate() {
       await experience.switchBiome(id)
       const world = experience.world, manager = world.terrainChunkManager
       const span = manager.chunkSize * manager.cellSize
-      const samples = []
+      const samples = [], brickSamples = []
       let main = 0, shadow = 0, maxMain = 0, maxShadow = 0
       for (const mesh of world.prefabPool.group.children) {
         mesh.onAfterShadow = () => { if (mesh.geometry.instanceCount) shadow++ }
@@ -66,12 +87,14 @@ async function validate() {
         const deadline = performance.now() + 20000
         do {
           await frame()
-          main = shadow = writesMs = 0
+          main = shadow = writesMs = brickUploadMs = 0
           const before = manager.buildTimings.builds
           manager.update(x, z, experience.worldCamera.instance, 1 / 60)
           experience.renderer.render()
-          if (manager.buildTimings.builds === before + 1)
+          if (manager.buildTimings.builds === before + 1) {
             samples.push(manager.buildTimings.prefabUploadMs + writesMs)
+            brickSamples.push(manager.buildTimings.brickApplyMs + brickUploadMs)
+          }
           maxMain = Math.max(main, maxMain)
           maxShadow = Math.max(shadow, maxShadow)
           if (performance.now() > deadline) throw new Error('Chunk window did not settle')
@@ -88,13 +111,15 @@ async function validate() {
       await experience.renderer.instance.backend.device.queue.onSubmittedWorkDone()
       measuring = false
       samples.sort((a, b) => a - b)
+      brickSamples.sort((a, b) => a - b)
       records.push({ id, samples: samples.length, p95: samples[Math.ceil(samples.length * 0.95) - 1],
         peak: samples.at(-1), main: maxMain, shadow: maxShadow, runtimeCompiles: compiles,
+        brickP95: brickSamples[Math.ceil(brickSamples.length * 0.95) - 1], brickPeak: brickSamples.at(-1),
         memory: { ...experience.renderer.instance.info.memory } })
       output.textContent = JSON.stringify({ records, errors }, null, 2)
     }
     const pass = warmupCompiles > 0 && !errors.length && records.every(r => r.samples > 0 && r.p95 <= 0.30001
-      && r.peak <= 1 && !r.runtimeCompiles && r.main >= 2 && r.main <= 14 && r.shadow <= 3)
+      && r.peak <= 1 && r.brickP95 <= 1.50001 && !r.runtimeCompiles && r.main >= 2 && r.main <= 14 && r.shadow <= 3)
     summary.textContent = pass ? 'Passed' : 'Outside acceptance limits — see measurements'
   }
   catch (error) {

@@ -30,6 +30,7 @@ export default class VoxelTerrainPlaceholder {
     this.windowRadius = config.chunks.windowRadius ?? 1
     const configuredRadius = Number.isFinite(settings.radius) ? Math.floor(settings.radius) : 3
     this.radius = Math.max(this.windowRadius + 1, Math.min(5, configuredRadius))
+    this.highRadius = Math.max(this.radius, config.chunks.altitudeLOD?.radius ?? this.radius)
     this.cellSpan = Math.max(1, Math.min(this.chunkSize, Math.floor(Number.isFinite(settings.cellSpan) ? settings.cellSpan : 12)))
     this.voxelSize = this.cellSpan * config.terrain.cellSize
     this.heightStep = config.terrain.layerHeight * 6
@@ -42,9 +43,11 @@ export default class VoxelTerrainPlaceholder {
 
     this.geometry = new THREE.BoxGeometry(1, 1, 1)
     this.material = createPlaceholderTerrainMaterial(config.terrain)
-    this.capacity = (this.radius * 2 + 1) ** 2 * Math.ceil(this.chunkSize / this.cellSpan) ** 2
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.capacity)
-    this.colors = createPlaceholderColorAttributes(this.mesh, this.capacity)
+    this.chunkCapacity = Math.ceil(this.chunkSize / this.cellSpan) ** 2
+    this.capacity = (this.radius * 2 + 1) ** 2 * this.chunkCapacity
+    const highCapacity = (this.highRadius * 2 + 1) ** 2 * this.chunkCapacity
+    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, highCapacity)
+    this.colors = createPlaceholderColorAttributes(this.mesh, highCapacity)
     this.mesh.name = 'VoxelTerrainPlaceholder'
     this.mesh.count = 0
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -70,6 +73,23 @@ export default class VoxelTerrainPlaceholder {
       })
     }
     return Math.max(0, Math.min(terrain.maxHeight, Math.floor(height)))
+  }
+
+  surfaceLayerAt(x, z) {
+    const cx = Math.floor(x / this.chunkSize), cz = Math.floor(z / this.chunkSize)
+    if (!this.surfaceContext || cx !== this.sampleCX || cz !== this.sampleCZ) {
+      this.surfaceContext = this.biomeMaskGenerator.createSamplingContext()
+      this.sampleCX = cx
+      this.sampleCZ = cz
+    }
+    const biomeCell = this.biomeMaskGenerator.getCellBiome(x, z, this.surfaceContext)
+    const layer = this.sampleHeight(x, z, biomeCell)
+    const water = this.config.terrain.waterLevel
+    if (biomeCell.biomeId === 'desert') return Math.max(water + 1, layer)
+    // A lava pool only lowers the raw surface: the raw height is a safe
+    // collision bound until the fine grid with its connected pool height arrives.
+    if (biomeCell.biomeId === 'volcano' || this.config.water?.enableWater === false) return layer
+    return Math.max(water, layer)
   }
 
   getTop(height, step = this.heightStep) {
@@ -115,9 +135,17 @@ export default class VoxelTerrainPlaceholder {
     return { coord: { ...coord }, voxels, start: 0, mode: null }
   }
 
-  update(centerCoord, activeSlots = new Map(), deadline = Infinity) {
+  update(centerCoord, activeSlots = new Map(), deadline = Infinity, expanded = false) {
     if (!centerCoord)
       return
+    if (expanded) {
+      this.updateHighWindow(centerCoord, activeSlots, deadline)
+      return
+    }
+    if (this.expanded) {
+      this.expanded = false
+      this.centerCoord = null
+    }
     const moved = this.centerCoord?.x !== centerCoord.x || this.centerCoord?.z !== centerCoord.z
     const scene = this.getScene()
     const useBakedHaze = !hasActiveAirPerspective(scene?.fogNode)
@@ -140,7 +168,7 @@ export default class VoxelTerrainPlaceholder {
       let start = 0
       for (const coord of coords) {
         const key = getRenderChunkKey(coord)
-        if (!this.cache.has(key))
+        if (!this.cache.has(key) || this.cache.get(key).pending)
           this.cache.set(key, this.createChunk(coord))
         const chunk = this.cache.get(key)
         chunk.start = start
@@ -190,6 +218,79 @@ export default class VoxelTerrainPlaceholder {
     }
     this.mesh.count = count
     this.mesh.visible = visible
+  }
+
+  updateHighWindow(center, slots, deadline) {
+    const entering = !this.expanded
+    const moved = entering || this.centerCoord.x !== center.x || this.centerCoord.z !== center.z
+    this.expanded = true
+    this.activeSlots = slots
+    this.mesh.visible = this.visible && !this.config.chunks.debugSpacing
+    if (this.midground) this.midground.group.visible = false
+    const width = 2 * this.highRadius + 1
+    const stride = this.chunkCapacity
+    if (moved) {
+      const scene = this.getScene()
+      this.useBakedHaze = !hasActiveAirPerspective(scene?.fogNode)
+      if (scene?.background?.isColor) this.background.copy(scene.background)
+      this.centerCoord = { ...center }
+      const span = this.chunkSize * this.config.terrain.cellSize
+      this.hazeX = (center.x + 0.5) * span
+      this.hazeZ = (center.z + 0.5) * span
+      this.hazeInner = (this.windowRadius + 0.5) * span
+      this.hazeSpan = (this.highRadius - this.windowRadius) * span
+      const extent = (this.highRadius + 1) * span
+      this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(this.hazeX, 0, this.hazeZ),
+        Math.hypot(extent, extent, this.config.terrain.maxHeight * this.config.terrain.layerHeight))
+      // Fixed slices keep overlapping rows in place when crossing an edge.
+      // Each missing chunk gets one covering box now, then a detailed grid
+      // under the per-frame sampling budget, nearest to the plane first.
+      const retained = new Map()
+      this.pendingHigh = []
+      for (const coord of getChunkWindowCoords(center, this.highRadius)) {
+        const key = getRenderChunkKey(coord)
+        let chunk = this.cache.get(key)
+        const fresh = !chunk
+        if (fresh) {
+          chunk = this.createChunk(coord, this.chunkSize)
+          chunk.pending = true
+        }
+        retained.set(key, chunk)
+        if (chunk.pending) this.pendingHigh.push(key)
+        if (!entering && !fresh) continue
+        const mod = n => ((n % width) + width) % width
+        chunk.start = (mod(coord.z) * width + mod(coord.x)) * stride
+        this.mesh.instanceMatrix.array.fill(0, chunk.start * 16, (chunk.start + stride) * 16)
+        this.writeHighChunk(chunk)
+      }
+      this.cache = retained
+      this.mesh.count = width * width * stride
+      this.mesh.instanceMatrix.needsUpdate = true
+    }
+    for (let i = 0; i < 2 && this.pendingHigh.length && performance.now() < deadline; i++) {
+      const key = this.pendingHigh.shift()
+      const old = this.cache.get(key)
+      const chunk = this.createChunk(old.coord)
+      chunk.start = old.start
+      this.cache.set(key, chunk)
+      this.writeHighChunk(chunk)
+    }
+    for (const [key, chunk] of this.cache) {
+      const slot = slots.get(key)
+      const mode = !slot ? 'covered' : slot.columnTransition?.active ? 'dissolving' : 'revealed'
+      if (chunk.mode === mode && mode !== 'dissolving') continue
+      this.updateChunk(chunk, slot)
+      chunk.mode = mode
+      this.mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+
+  writeHighChunk(chunk) {
+    chunk.mode = null
+    chunk.palette ??= samplePlaceholderPalette(this.colorResolver, chunk.voxels)
+    writePlaceholderColors(this, chunk.voxels, chunk.palette, this.colors, { start: chunk.start })
+    for (const attr of this.colors) attr.needsUpdate = true
+    this.mesh.instanceMatrix.clearUpdateRanges()
   }
 
   updateChunk(chunk, slot) {
@@ -257,6 +358,9 @@ export default class VoxelTerrainPlaceholder {
   }
 
   reset() {
+    this.surfaceContext = null
+    this.expanded = false
+    this.pendingHigh = []
     this.midground?.clear()
     this.cache.clear()
     this.centerCoord = null

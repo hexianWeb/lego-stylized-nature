@@ -19,5 +19,6 @@ export function createReveal(config) {
   const idle = new Vector4(0, 0, 0, 0)
   const state = uniform(idle).onObjectUpdate(({ object }) => object.userData.columnReveal ?? idle)
   const cell = positionLocal.xz.sub(positionGeometry.xz).div(pitch).floor()
-  return { position, terrainPosition: position(positionLocal, cell, state) }
+  const translated = offset => position(positionGeometry.add(offset), offset.xz.div(pitch).floor(), state)
+  return { position, translated, terrainPosition: position(positionLocal, cell, state) }
 }

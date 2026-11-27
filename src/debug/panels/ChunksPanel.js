@@ -14,6 +14,15 @@ export function createChunksPanel(debug, config, chunkManager) {
   })
 
   const midground = config.chunks.placeholder?.midground
+  const lod = chunkManager?.altitudeLOD
+  if (lod) {
+    const altitude = folder.addFolder({ title: 'Altitude LOD', expanded: false })
+    altitude.addBinding(lod, 'level', { readonly: true, label: 'Flight LOD' })
+    altitude.addBinding(lod, 'agl', { readonly: true, label: 'Above ground' })
+    altitude.addBinding(lod.settings, 'middle', { min: 10, max: 24, step: 0.5, label: 'Trees only' })
+    altitude.addBinding(lod.settings, 'high', { min: 32, max: 60, step: 0.5, label: 'Coarse only' })
+    altitude.addBinding(lod.settings, 'radius', { readonly: true, label: 'High radius' })
+  }
   if (midground) {
     const mid = folder.addFolder({ title: 'Midground', expanded: true })
     mid.addBinding(midground, 'mode', {

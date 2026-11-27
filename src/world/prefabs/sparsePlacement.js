@@ -70,11 +70,12 @@ function placementWriter(plan, map, slot) {
   const scratch = new Float32Array(4), bits = new Uint32Array(scratch.buffer)
   const { cellSize, layerHeight, waterLevel } = config.terrain
   const step = config.placement?.rotationStep ?? Math.PI / 2
+  const biomeCell = map.getBiomeCell(0, 0)
   function surface(x, z) {
-    return map.surfaceCells[z - origin.z + halo]?.[x - origin.x + halo]
+    return map.getSurfaceCell(x - origin.x + halo, z - origin.z + halo)
   }
   function eligible(rule, cell) {
-    return cell && canPlacePrefab(rule, rule.entry, map.biomeCells[0][0], cell, waterLevel)
+    return cell && canPlacePrefab(rule, rule.entry, biomeCell, cell, waterLevel)
   }
   function append(index) {
     const stream = streams[index]

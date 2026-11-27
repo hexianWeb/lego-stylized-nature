@@ -1,4 +1,5 @@
 import { STUD_SHADING_DEFAULTS } from '../materials/tsl/legoStudsConfig.js'
+import { selectRenderQuality } from '../renderer/renderQuality.js'
 import { BRICK_LOD_DEFAULTS } from './bricks/BrickLOD.js'
 import { createTerrainColorSettings } from './bricks/terrainColorScheme.js'
 import { CHUNK_TRANSITION_DEFAULTS } from './chunks/ChunkColumnTransition.js'
@@ -79,10 +80,11 @@ export const worldConfig = {
   },
   chunks: {
     enabled: true,
-    size: 72,
+    size: selectRenderQuality().name === 'mobile' ? 84 : 96,
     /** Must cover terrain AO sampleDistances (max 8) and placement neighbor lookups. */
     halo: 8,
     windowRadius: 1,
+    altitudeLOD: { middle: 18, high: 42, hysteresis: 0.18, fadeBand: 2.5, wakeSeconds: 1.5, radius: 5 },
     /** Coarse biome-colored boxes cover pending chunks; cellSpan is in terrain cells. */
     placeholder: {
       enabled: true, radius: 3, cellSpan: 12,

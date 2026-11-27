@@ -3,7 +3,9 @@ import LavaBrickRenderer from '../bricks/LavaBrickRenderer.js'
 import TerrainBrickRenderer from '../bricks/TerrainBrickRenderer.js'
 import WaterBrickRenderer from '../bricks/WaterBrickRenderer.js'
 import { placePrefabs, poolSlot } from '../prefabs/sparsePlacement.js'
-import { unpackChunkBuild } from './chunkBuildData.js'
+import { createChunkBuilder, unpackChunkBuild } from './chunkBuildData.js'
+import { buildRenderChunk } from './buildRenderChunk.js'
+import CompactBrickRenderer from '../bricks/CompactBrickRenderer.js'
 import {
   getChunkBounds,
   getChunkWindowCoords,
@@ -16,6 +18,7 @@ import ChunkRenderSlot from './ChunkRenderSlot.js'
 import { CHUNK_TRANSITION_DEFAULTS } from './ChunkColumnTransition.js'
 import VoxelTerrainPlaceholder from './VoxelTerrainPlaceholder.js'
 import VoxelClouds from './VoxelClouds.js'
+import AltitudeLOD from './AltitudeLOD.js'
 
 export default class ChunkManager {
   constructor({
@@ -43,12 +46,19 @@ export default class ChunkManager {
     this.parentGroup = parentGroup
     this.biomeRegistry = biomeRegistry
     this.prefabPool = prefabPool
+    if (prefabPool && !createSlot) {
+      brickGeometry.computeBoundingBox()
+      this.brickBounds = { min: brickGeometry.boundingBox.min.toArray(), max: brickGeometry.boundingBox.max.toArray() }
+      materials.useCompactBricks()
+    }
     this.createSlotOverride = createSlot
     this.buildWorkers = buildWorkers
     this.prepareAhead = prepareAhead && !prefabPool
     this.isTerrainReady = isTerrainReady
 
     const chunkConfig = config.chunks ?? {}
+    if (this.brickBounds && chunkConfig.altitudeLOD && chunkConfig.placeholder?.enabled)
+      this.altitudeLOD = new AltitudeLOD(chunkConfig.altitudeLOD)
     this.chunkSize = chunkConfig.size ?? 64
     this.halo = chunkConfig.halo ?? 1
     this.windowRadius = chunkConfig.windowRadius ?? 1
@@ -105,6 +115,7 @@ export default class ChunkManager {
   }
 
   resetLoadedState() {
+    this.syncBuilder = null
     this.terrainPlaceholder?.reset()
     this.voxelClouds?.reset()
     for (const slot of this.slots) {
@@ -139,6 +150,15 @@ export default class ChunkManager {
     }
 
     const waterEnabled = this.config.water?.enableWater !== false && !['volcano', 'desert'].includes(this.config.biomeId)
+    if (this.brickBounds) {
+      const make = (kind, material, preview) => new CompactBrickRenderer(kind, this.config, this.brickGeometry, material, preview)
+      return new ChunkRenderSlot({
+        index, chunkSize: this.chunkSize, cellSize: this.cellSize, prefabPool: this.prefabPool,
+        terrainRenderer: make('terrain', this.materials.legoMaterial, this.materials.previewMaterial),
+        waterRenderer: this.materials.waterMaterial ? make('water', this.materials.waterMaterial) : null,
+        lavaRenderer: this.materials.lavaMaterial ? make('lava', this.materials.lavaMaterial) : null,
+      })
+    }
     return new ChunkRenderSlot({
       index,
       chunkSize: this.chunkSize,
@@ -174,7 +194,7 @@ export default class ChunkManager {
     this.updateSchedulingPosition(worldX, worldZ)
     this.centerCoord = centerCoord
     this.bootstrapped = true
-    if (!this.buildWorkers || !this.prefabPool) this.loadCoordNow(centerCoord)
+    if (!this.altitudeLOD?.suspended && (!this.buildWorkers || !this.prefabPool)) this.loadCoordNow(centerCoord)
     this.queuePendingCoords(getChunkWindowCoords(centerCoord, this.windowRadius))
     this.dispatchPendingBuilds()
     this.updateVisibility(worldBlock)
@@ -213,7 +233,7 @@ export default class ChunkManager {
     }
 
     const deadline = performance.now() + this.mainThreadBudgetMs
-    this.updateTransitions(deltaSeconds)
+    if (!this.altitudeLOD?.suspended) this.updateTransitions(deltaSeconds)
     const worldBlock = this.getStableWorldBlockFromPosition(worldX, worldZ)
     const nextCenterCoord = getRenderChunkCoord(worldBlock.x, worldBlock.z, this.chunkSize)
     const previous = this.schedulingPosition
@@ -222,6 +242,10 @@ export default class ChunkManager {
     let immediateBuilds = 0
     if (!this.coordsEqual(this.centerCoord, nextCenterCoord)) {
       immediateBuilds = this.reconcileRequiredWindow(nextCenterCoord)
+    }
+    if (this.altitudeLOD?.suspended) {
+      this.updateVisibility(worldBlock, { deadline })
+      return
     }
     if (previous && deltaSeconds > 0) {
       this.primeAhead((worldX - previous.x) / deltaSeconds, (worldZ - previous.z) / deltaSeconds)
@@ -232,6 +256,25 @@ export default class ChunkManager {
       : Math.max(0, this.maxPendingBuildsPerFrame - immediateBuilds)
     this.buildPendingChunks(remainingBuilds, deadline)
     this.updateVisibility(worldBlock, { deadline })
+  }
+
+  setAltitude(agl, vy) {
+    const lod = this.altitudeLOD
+    if (!lod) return
+    // Spaced diagnostic chunks have no coarse cover; color previews need the
+    // fine brick colors even when opened from a high-altitude flight.
+    lod.update(this.debugSpacing || this.slots[0].terrainRenderer.isPreview() ? 0 : agl, vy)
+    const pool = this.prefabPool
+    if (pool.uPrefabLodScale.value !== lod.groundScale || pool.uTreeLodScale.value !== lod.treeScale) {
+      pool.uPrefabLodScale.value = lod.groundScale
+      pool.uTreeLodScale.value = lod.treeScale
+      pool.syncVisibility()
+    }
+  }
+
+  get prefabDetail() {
+    const configured = this.config.placement?.prefabDetail
+    return this.altitudeLOD?.level > 0 && configured !== 'none' ? 'treesOnly' : configured
   }
 
   updateSchedulingPosition(worldX, worldZ) {
@@ -320,7 +363,12 @@ export default class ChunkManager {
         // Keep coarse cover until the first detailed draw can actually happen.
         if (slot.columnTransition?.active && slot.columnTransition.elapsed === 0
           && mesh?.count > 0 && this.isTerrainReady?.(mesh) === false) continue
-        slot.updateTransition?.(deltaSeconds)
+        const scale = this.altitudeLOD?.treeScale ?? 1
+        if (scale < 1 && !slot.columnTransition?.active) {
+          slot.startLoading(this.getTransitionDirection(slot.coord), this.transitionSettings)
+          slot.columnTransition.elapsed = this.transitionSettings.columnDuration + this.transitionSettings.waveDuration
+        }
+        slot.updateTransition?.(deltaSeconds, scale)
       }
     }
   }
@@ -407,7 +455,7 @@ export default class ChunkManager {
 
     const centerKey = getRenderChunkKey(nextCenterCoord)
     let immediateBuilds = 0
-    if ((!this.buildWorkers || !this.prefabPool) && !this.activeSlots.has(centerKey) && !this.inFlightBuilds.has(centerKey)) {
+    if (!this.altitudeLOD?.suspended && (!this.buildWorkers || !this.prefabPool) && !this.activeSlots.has(centerKey) && !this.inFlightBuilds.has(centerKey)) {
       immediateBuilds = this.loadCoordNow(nextCenterCoord) ? 1 : 0
     }
 
@@ -481,7 +529,7 @@ export default class ChunkManager {
   }
 
   dispatchPendingBuilds() {
-    if (!this.buildWorkers?.hasIdleWorker() || this.pendingQueue.length === 0) {
+    if (this.altitudeLOD?.suspended || !this.buildWorkers?.hasIdleWorker() || this.pendingQueue.length === 0) {
       return
     }
 
@@ -493,6 +541,7 @@ export default class ChunkManager {
       biomes: this.config.biomes,
       biomeId: this.config.biomeId,
       placement: this.config.placement,
+      water: this.config.water,
       prefabRadii: this.prefabPool?.radii,
     }
 
@@ -508,7 +557,8 @@ export default class ChunkManager {
         size: this.chunkSize,
         halo: this.halo,
         slot: poolSlot(coord, this.windowRadius),
-        prefabDetail: this.config.placement?.prefabDetail,
+        prefabDetail: this.prefabDetail,
+        brickBounds: this.brickBounds,
       }, (packed, error, received) => {
         if (epoch !== this.buildEpoch || !this.inFlightBuilds.has(key)) {
           return
@@ -640,7 +690,8 @@ export default class ChunkManager {
     const started = performance.now()
     let build
     let unpackMs = 0
-    if (packedBuild) {
+    if (packedBuild?.surface) build = packedBuild
+    else if (packedBuild) {
       build = unpackChunkBuild(packedBuild)
       unpackMs = performance.now() - started
     }
@@ -652,6 +703,7 @@ export default class ChunkManager {
     slot.populate({
       coord,
       terrainMap: build.terrainMap,
+      compact: build.surface ? build : null,
       placements: build.placements,
       aoValues: build.aoValues,
       poolIndex: poolSlot(coord, this.windowRadius),
@@ -666,8 +718,10 @@ export default class ChunkManager {
       unpackMs,
       populateMs: finished - prepared,
       prefabUploadMs: (packedBuild?.receiveMs ?? 0) + (slot.prefabBuildMs ?? 0),
+      brickApplyMs: (packedBuild?.receiveMs ?? 0) + finished - prepared - (slot.prefabBuildMs ?? 0),
       ...slot.buildTimings,
       workerAoMs: build.timings?.aoMs ?? 0,
+      workerMs: build.timings?.workerMs ?? 0,
       inWorker: Boolean(packedBuild),
       totalMs: finished - started,
       maxMs: Math.max(this.buildTimings.maxMs, finished - started),
@@ -676,6 +730,12 @@ export default class ChunkManager {
   }
 
   buildChunkOnMainThread(coord) {
+    if (this.brickBounds) {
+      this.syncBuilder ??= createChunkBuilder({ ...this.config, prefabRadii: this.prefabPool.radii })
+      return buildRenderChunk(this.syncBuilder, { origin: getRenderChunkOrigin(coord, this.chunkSize),
+        size: this.chunkSize, halo: this.halo, slot: poolSlot(coord, this.windowRadius),
+        prefabDetail: this.prefabDetail, brickBounds: this.brickBounds })
+    }
     const started = performance.now()
     const terrainMap = this.terrainGenerator.generateChunk({
       origin: getRenderChunkOrigin(coord, this.chunkSize),
@@ -734,9 +794,22 @@ export default class ChunkManager {
   updateVisibility(worldBlock, { buildPrefabs = true, deadline = Infinity } = {}) {
     if (this.prefabPool) {
       // Slot population already committed its compact streams atomically.
-      for (const slot of this.activeSlots.values()) if (!slot.group.visible) slot.show()
-      this.terrainPlaceholder?.update(this.centerCoord, this.activeSlots, deadline)
-      this.voxelClouds?.update(this.centerCoord)
+      const lod = this.altitudeLOD
+      const showFine = !lod || lod.treeScale > 0
+      let refilled = false
+      for (const slot of this.activeSlots.values()) {
+        if (showFine && !slot.group.visible) slot.show()
+        else if (!showFine) slot.group.visible = false
+        if (!refilled && slot.prefabDetail === 'treesOnly' && this.prefabDetail === 'full') {
+          this.prefabPool.fillGroundCover(slot.poolIndex, slot.terrainMap)
+          slot.terrainMap.placementMap = null
+          slot.prefabDetail = 'full'
+          refilled = true
+        }
+      }
+      const expanded = lod && (lod.level === 2 || lod.treeScale < 1 || lod.agl >= lod.settings.high - lod.settings.fadeBand * 2)
+      this.terrainPlaceholder?.update(this.centerCoord, showFine ? this.activeSlots : undefined, deadline, expanded)
+      this.voxelClouds?.update(this.centerCoord, expanded, deadline)
       return
     }
     const placementEnabled = this.placementEnabled()

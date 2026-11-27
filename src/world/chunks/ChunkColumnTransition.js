@@ -36,15 +36,16 @@ export default class ChunkColumnTransition {
     const c = this.state.y ? index % this.chunkSize : Math.floor(index / this.chunkSize)
     const span = this.chunkSize - 1
     const order = (this.state.z ? span - c : c) / Math.max(1, span)
-    const t = Math.max(0, Math.min(1, (this.elapsed - order * this.settings.waveDuration) / Math.max(1e-4, this.settings.columnDuration)))
+    const t = Math.max(0, Math.min(1, (this.state.x - order * this.settings.waveDuration) / Math.max(1e-4, this.settings.columnDuration)))
     return t * t * (3 - 2 * t)
   }
 
-  update(dt) {
+  update(dt, altitudeScale = 1) {
     if (!this.active) return true
     if (Number.isFinite(dt)) this.elapsed += Math.max(0, dt)
-    this.state.x = this.elapsed
-    if (this.elapsed >= this.settings.columnDuration + this.settings.waveDuration) this.reset()
+    const duration = this.settings.columnDuration + this.settings.waveDuration
+    this.state.x = Math.min(this.elapsed, altitudeScale * duration)
+    if (this.elapsed >= duration && altitudeScale >= 1) this.reset()
     return !this.active
   }
 

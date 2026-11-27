@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { isTerrainPreview } from './terrainColorScheme.js'
+import { writeBrickColors } from './writeBrickColors.js'
 
 export default class TerrainBrickRenderer {
   constructor({ config, brickGeometry, materials }) {
@@ -15,7 +16,6 @@ export default class TerrainBrickRenderer {
     this._colorResolver = null
     this._heightfieldAO = null
     this._origin = { x: 0, z: 0 }
-    this._colorSample = {}
     this.colorHistogram = new Uint32Array(10)
   }
 
@@ -68,53 +68,9 @@ export default class TerrainBrickRenderer {
       return
     }
 
-    const aoPreview = this.config.terrain.ao?.previewGrayscale === true
-    const colorPreview = this.config.terrain.color?.preview ?? 'final'
     this.mesh.material = this.isPreview() ? this.previewMaterial : this.material
-    this.colorHistogram.fill(0)
-
-    const color = new THREE.Color()
-    const ao = this._heightfieldAO
-    const aoEnabled = colorPreview === 'final' && ao?.isActive() && this.config.terrain.ao?.enabled
-    const sample = this._colorSample
-
-    this._placements.forEach((p, i) => {
-      // Instance transforms and AO stay chunk-local; color/noise use stable world-grid coordinates.
-      sample.biomeCell = p.biomeCell
-      sample.surfaceCell = p.surfaceCell
-      sample.layer = p.layer
-      sample.x = this._origin.x + p.x
-      sample.y = p.y
-      sample.z = this._origin.z + p.z
-      let tone = null
-
-      if (aoPreview && ao) {
-        const aoValue = ao.get(i)
-        color.setRGB(aoValue, aoValue, aoValue)
-      }
-      else if (colorPreview === 'noise' && this._colorResolver.sampleTone) {
-        tone = this._colorResolver.sampleTone(sample)
-        color.setRGB(tone, tone, tone)
-      }
-      else {
-        if (this._colorResolver.resolveColor) {
-          this._colorResolver.resolveColor(sample, color)
-          tone = this._colorResolver.lastTone
-        }
-        else {
-          color.set(this._colorResolver.resolve(sample))
-        }
-
-        if (aoEnabled) {
-          color.multiplyScalar(ao.get(i))
-        }
-      }
-
-      if (Number.isFinite(tone)) {
-        this.colorHistogram[Math.min(9, Math.max(0, Math.floor(tone * 10)))]++
-      }
-      this.mesh.setColorAt(i, color)
-    })
+    writeBrickColors(this.config, this._placements, this._origin, this._colorResolver,
+      this._heightfieldAO, this.colorHistogram, (i, color) => this.mesh.setColorAt(i, color))
 
     if (this.mesh.instanceColor) {
       this.mesh.instanceColor.needsUpdate = true

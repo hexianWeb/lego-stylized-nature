@@ -339,7 +339,7 @@ export default class Experience {
       memory: { ...this.renderer.instance.info.memory },
       loadedChunks: manager?.activeSlots.size ?? 0,
       waterMeshes: manager
-        ? manager.slots.reduce((count, slot) => count + (slot.waterRenderer?.pages.length ?? 0), 0)
+        ? manager.slots.reduce((count, slot) => count + (slot.waterRenderer?.pages?.length ?? Number(Boolean(slot.waterRenderer?.mesh))), 0)
         : this.world.waterBrickRenderer?.pages.length ?? 0,
       terrainMaterials: manager
         ? new Set(manager.slots.map(slot => slot.terrainRenderer.material)).size

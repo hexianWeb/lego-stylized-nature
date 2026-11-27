@@ -1,5 +1,7 @@
 import BiomeMaskGenerator from '../biomes/BiomeMaskGenerator.js'
 import BiomeRegistry from '../biomes/BiomeRegistry.js'
+import BiomeBlender from '../biomes/BiomeBlender.js'
+import BrickColorResolver from '../bricks/BrickColorResolver.js'
 import HeightfieldAO from '../bricks/HeightfieldAO.js'
 import HeightField from '../terrain/HeightField.js'
 import LayeredTerrainBuilder, { VOLCANO_FILL_BIOME_CELL } from '../terrain/LayeredTerrainBuilder.js'
@@ -22,6 +24,7 @@ export function createChunkBuilder(config) {
   const biomeRegistry = new BiomeRegistry()
   return {
     plan: compilePlacement(config, biomeRegistry.get(config.biomeId), config.prefabRadii),
+    colorResolver: new BrickColorResolver({ config, biomeRegistry, biomeBlender: new BiomeBlender(biomeRegistry) }),
     terrainGenerator: new TerrainGenerator({
       config,
       biomeMaskGenerator: new BiomeMaskGenerator(config),

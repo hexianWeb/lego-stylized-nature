@@ -102,7 +102,7 @@ export default class PrefabPool {
       const cols = chunked ? rows : Math.ceil((config.terrain.depth + 6) / 5) + 1
       const attr = new THREE.InstancedBufferAttribute(new Uint32Array(slots * rows * cols * 5 * 4), 4)
       attr.name = `PrefabRecord:${key}`
-      attr.setUsage(THREE.DynamicDrawUsage)
+      // Upload on slot edits only; DynamicDrawUsage forces a write every frame.
       geometry.setAttribute('prefabRecord', attr)
       geometry.instanceCount = 0
       const mesh = new THREE.Mesh(geometry, this.materials.get(transparent))
@@ -119,7 +119,12 @@ export default class PrefabPool {
   }
 
   syncVisibility() {
-    for (const p of this.pools) if (p) p.mesh.visible = (p.tree ? this.config.placement.enableTrees : this.config.placement.enablePrefabs) !== false
+    for (const p of this.pools) {
+      if (!p) continue
+      const enabled = p.tree ? this.config.placement.enableTrees : this.config.placement.enablePrefabs
+      const scale = p.tree ? this.uTreeLodScale : this.uPrefabLodScale
+      p.mesh.visible = enabled !== false && scale.value > 0
+    }
   }
 
   fillGroundCover(slot, terrainMap) {
@@ -129,7 +134,7 @@ export default class PrefabPool {
       const start = slotStart(p.counts, slot)
       trees.push(p.attr.array.subarray(start * 4, (start + p.counts[slot]) * 4))
     }
-    const streams = placeGroundCover(this.plan, terrainMap, slot, trees)
+    const streams = placeGroundCover(this.plan, terrainMap.placementMap ?? terrainMap, slot, trees)
     this.setSlot(slot, streams, { preserveTrees: true })
   }
 

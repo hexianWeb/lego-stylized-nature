@@ -261,7 +261,7 @@ export default class World {
     this.refreshAOPreview()
   }
 
-  /** World Y at the top of the rendered surface brick; null while its chunk is pending. */
+  /** Fine brick top when resident; use the coarse terrain's height source during streaming. */
   sampleSurface(worldX, worldZ) {
     const { cellSize, layerHeight, waterLevel } = this.config.terrain
     let map = this.terrainMap
@@ -275,12 +275,17 @@ export default class World {
       map = this.terrainChunkManager.activeSlots.get(`${cx}:${cz}`)?.terrainMap
       x -= cx * debugSpacing
       z -= cz * debugSpacing
+      if (!map && this.terrainChunkManager.terrainPlaceholder && !debugSpacing) {
+        const height = this.terrainChunkManager.terrainPlaceholder.surfaceLayerAt(Math.floor(x / cellSize), Math.floor(z / cellSize))
+        return height * layerHeight + (this.brickGeometry?.boundingBox?.max.y ?? layerHeight)
+      }
     }
     if (!map) return null
     const halo = map.halo ?? 0
     const col = Math.floor(x / cellSize + 1e-9) - map.origin.x + halo
     const row = Math.floor(z / cellSize + 1e-9) - map.origin.z + halo
     if (col < halo || row < halo || col >= map.heightField.width - halo || row >= map.heightField.depth - halo) return null
+    if (map.words) return map.getHeight(col, row) * layerHeight + (this.brickGeometry?.boundingBox?.max.y ?? layerHeight)
     const cell = map.getSurfaceCell(col, row)
     if (!cell) return null
     const layer = cell.isLava ? cell.lavaHeight ?? cell.height
@@ -337,11 +342,13 @@ export default class World {
     }
 
     const onRegenerate = () => this.regenerate()
+    const recolor = () => this.terrainChunkManager?.brickBounds ? this.regenerate() : this.refreshTerrainColors()
     const onAOPreviewChange = () => {
       if (this.config.terrain.ao?.previewGrayscale && this.config.terrain.color) {
         this.config.terrain.color.preview = 'final'
       }
-      this.refreshAOPreview()
+      if (this.terrainChunkManager?.brickBounds) this.regenerate()
+      else this.refreshAOPreview()
       debug.ui.refresh()
     }
     const onPlacementVisibilityChange = () => {
@@ -350,7 +357,7 @@ export default class World {
     }
 
     createTerrainPanel(debug, this.config, onRegenerate)
-    createTerrainColorPanel(debug, this.config, this.biomeRegistry, () => this.refreshTerrainColors(), () => this.getTerrainColorHistogram())
+    createTerrainColorPanel(debug, this.config, this.biomeRegistry, recolor, () => this.getTerrainColorHistogram())
     createAOPanel(debug, this.config, onRegenerate, onAOPreviewChange)
     if (!this.forestTrialOptions) createBiomePanel(debug, this.config, id => this.experience.switchBiome(id))
     createPlacementPanel(debug, this.config, onRegenerate, onPlacementVisibilityChange)
@@ -380,7 +387,10 @@ export default class World {
     }
 
     if (this.terrainChunkManager && this.playerAircraft?.enabled) {
-      const { x, z } = this.playerAircraft.state.position
+      const { x, y, z } = this.playerAircraft.state.position
+      if (this.terrainChunkManager.altitudeLOD) {
+        this.terrainChunkManager.setAltitude(y - (this.sampleSurface(x, z) ?? 0), this.playerAircraft.state.velocity.y)
+      }
       const chunkWorldSize = this.config.chunks.size * this.config.terrain.cellSize
       this.experience.environment.followPlayerShadow?.(
         this.playerAircraft.state.position,

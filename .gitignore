@@ -12,6 +12,8 @@ dist
 !/test/chunkColumnTransition.test.js
 !/test/prefabReveal.test.js
 !/test/prefabPool.test.js
+!/test/compactChunk.test.js
+!/test/altitudeLOD.test.js
 !/test/treeMaterial.test.js
 !/test/voxelTerrainPlaceholder.test.js
 !/test/midTerrainRing.test.js

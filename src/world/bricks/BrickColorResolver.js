@@ -26,7 +26,8 @@ export default class BrickColorResolver {
 
   resolveColor(sample, target) {
     const { biomeCell, surfaceCell, layer, x, z } = sample
-    const biomeId = this.biomeBlender.pickDitheredBiomeId(biomeCell.weights, x, z, this.config.seed)
+    const biomeId = this.config.biomeId && biomeCell.weights[biomeCell.biomeId] === 1 ? biomeCell.biomeId
+      : this.biomeBlender.pickDitheredBiomeId(biomeCell.weights, x, z, this.config.seed)
     const colorLayer = layer === 'surface' && surfaceCell?.isShore ? 'shore' : layer
     const key = `${biomeId}:${colorLayer}`
     let palette = this._palettes.get(key)
