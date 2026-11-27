@@ -15,7 +15,7 @@ export default class SurfaceClassifier {
         const slope = heightField.getSlope(x, z)
         const isWater = height <= waterLevel
         const isShore = !isWater && height <= waterLevel + 1
-        row.push({ x, z, height, slope, isWater, isShore })
+        row.push({ x, z, height, slope, isWater, isShore, isLava: false, lavaType: null, lavaHeight: null })
       }
       cells.push(row)
     }

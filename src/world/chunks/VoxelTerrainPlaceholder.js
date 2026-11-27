@@ -197,8 +197,8 @@ export default class VoxelTerrainPlaceholder {
     const transition = slot?.columnTransition
     for (let index = 0; index < chunk.voxels.length; index++) {
       const voxel = chunk.voxels[index]
-      const progress = !slot ? 0 : transition?.progress
-        ? Math.min(...voxel.cells.map(cell => transition.progress[cell])) : 1
+      const progress = !slot ? 0 : transition?.active
+        ? Math.min(...voxel.cells.map(cell => transition.progressAt(cell))) : 1
       const dissolve = smoothstep(clamp01((progress - voxel.dissolveStart) / (voxel.dissolveEnd - voxel.dissolveStart)))
       const scale = voxel.size * (1 - dissolve)
       const offset = (chunk.start + index) * 16

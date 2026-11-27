@@ -5,6 +5,7 @@ import HeightField from '../terrain/HeightField.js'
 import LayeredTerrainBuilder, { VOLCANO_FILL_BIOME_CELL } from '../terrain/LayeredTerrainBuilder.js'
 import TerrainGenerator from '../terrain/TerrainGenerator.js'
 import TerrainMap from '../terrain/TerrainMap.js'
+import { compilePlacement, placePrefabs } from '../prefabs/sparsePlacement.js'
 
 const LAYERS = ['surface', 'subsurface', 'deep']
 const LAYER_MASK = 3
@@ -17,8 +18,10 @@ const LAVA_FLAG = 4
  * @param {{ seed: number, terrain: object, biomes: object }} config
  */
 export function createChunkBuilder(config) {
+  config = { ...config, biomeId: config.biomes.previewBiome || config.biomeId || config.biomes.originBiome }
   const biomeRegistry = new BiomeRegistry()
   return {
+    plan: compilePlacement(config, biomeRegistry.get(config.biomeId), config.prefabRadii),
     terrainGenerator: new TerrainGenerator({
       config,
       biomeMaskGenerator: new BiomeMaskGenerator(config),
@@ -29,7 +32,7 @@ export function createChunkBuilder(config) {
   }
 }
 
-export function buildPackedChunk(builder, { origin, size, halo }) {
+export function buildPackedChunk(builder, { origin, size, halo, slot = 0, prefabDetail }) {
   const started = performance.now()
   const terrainMap = builder.terrainGenerator.generateChunk({ origin, size, halo })
   const generated = performance.now()
@@ -42,6 +45,7 @@ export function buildPackedChunk(builder, { origin, size, halo }) {
     placements,
     aoValues: builder.heightfieldAO.getValues().slice(),
   })
+  packed.prefabs = placePrefabs(builder.plan, terrainMap, slot, prefabDetail)
   packed.timings = {
     generationMs: generated - started,
     placementMs: placed - generated,
@@ -64,26 +68,11 @@ export function packChunkBuild({ terrainMap, placements, aoValues }) {
   const slopes = new Int16Array(cellCount)
   const lavaHeights = new Int16Array(cellCount)
   const surfaceFlags = new Uint8Array(cellCount)
-  const dominantBiomes = new Uint8Array(cellCount)
-  const biomeOffsets = new Uint32Array(cellCount + 1)
-  const biomeEntryIds = []
-  const biomeEntryWeights = []
-  const biomeIds = []
-  const biomeIndices = new Map()
-  const getBiomeIndex = (biomeId) => {
-    let index = biomeIndices.get(biomeId)
-    if (index === undefined) {
-      index = biomeIds.length
-      biomeIds.push(biomeId)
-      biomeIndices.set(biomeId, index)
-    }
-    return index
-  }
+  const biomeId = biomeCells[0][0].biomeId
 
   for (let z = 0, i = 0; z < depth; z++) {
     for (let x = 0; x < width; x++, i++) {
       const surfaceCell = surfaceCells[z][x]
-      const biomeCell = biomeCells[z][x]
       heights[i] = heightField.get(x, z)
       surfaceHeights[i] = surfaceCell.height
       slopes[i] = surfaceCell.slope
@@ -91,16 +80,8 @@ export function packChunkBuild({ terrainMap, placements, aoValues }) {
       surfaceFlags[i] = (surfaceCell.isWater ? WATER_FLAG : 0)
         | (surfaceCell.isShore ? SHORE_FLAG : 0)
         | (surfaceCell.isLava ? LAVA_FLAG : 0)
-      dominantBiomes[i] = getBiomeIndex(biomeCell.biomeId)
-      biomeOffsets[i] = biomeEntryIds.length
-      // Entry order is kept: dithered color picks walk the weights in insertion order.
-      for (const [biomeId, weight] of Object.entries(biomeCell.weights)) {
-        biomeEntryIds.push(getBiomeIndex(biomeId))
-        biomeEntryWeights.push(weight)
-      }
     }
   }
-  biomeOffsets[cellCount] = biomeEntryIds.length
 
   const placementCoords = new Int16Array(placements.length * 3)
   const placementInfo = new Uint8Array(placements.length)
@@ -119,16 +100,12 @@ export function packChunkBuild({ terrainMap, placements, aoValues }) {
     origin: { ...terrainMap.origin },
     visibleSize: terrainMap.visibleSize,
     halo: terrainMap.halo,
-    biomeIds,
+    biomeId,
     heights,
     surfaceHeights,
     slopes,
     lavaHeights,
     surfaceFlags,
-    dominantBiomes,
-    biomeOffsets,
-    biomeEntryIds: Uint8Array.from(biomeEntryIds),
-    biomeEntryWeights: Float64Array.from(biomeEntryWeights),
     placementCoords,
     placementInfo,
     aoValues,
@@ -142,10 +119,7 @@ export function getChunkBuildTransfer(packed) {
     packed.slopes,
     packed.lavaHeights,
     packed.surfaceFlags,
-    packed.dominantBiomes,
-    packed.biomeOffsets,
-    packed.biomeEntryIds,
-    packed.biomeEntryWeights,
+    ...packed.prefabs ?? [],
     packed.placementCoords,
     packed.placementInfo,
     packed.aoValues,
@@ -157,22 +131,19 @@ export function unpackChunkBuild(packed) {
     width,
     depth,
     halo,
-    biomeIds,
+    biomeId,
     heights,
     surfaceHeights,
     slopes,
     lavaHeights,
     surfaceFlags,
-    dominantBiomes,
-    biomeOffsets,
-    biomeEntryIds,
-    biomeEntryWeights,
     placementCoords,
     placementInfo,
   } = packed
   const heightField = new HeightField(width, depth)
   const biomeCells = []
   const surfaceCells = []
+  const levelCell = { biomeId, weights: { [biomeId]: 1 } }
 
   for (let z = 0, i = 0; z < depth; z++) {
     const heightRow = heightField.values[z]
@@ -181,11 +152,7 @@ export function unpackChunkBuild(packed) {
     for (let x = 0; x < width; x++, i++) {
       heightRow[x] = heights[i]
 
-      const weights = {}
-      for (let entry = biomeOffsets[i]; entry < biomeOffsets[i + 1]; entry++) {
-        weights[biomeIds[biomeEntryIds[entry]]] = biomeEntryWeights[entry]
-      }
-      biomeRow.push({ biomeId: biomeIds[dominantBiomes[i]], weights })
+      biomeRow.push(levelCell)
 
       const flags = surfaceFlags[i]
       const isLava = (flags & LAVA_FLAG) !== 0
@@ -231,6 +198,7 @@ export function unpackChunkBuild(packed) {
     }),
     placements,
     aoValues: packed.aoValues,
+    prefabs: packed.prefabs,
     timings: packed.timings ?? null,
   }
 }

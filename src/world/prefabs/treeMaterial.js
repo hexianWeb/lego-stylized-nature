@@ -81,7 +81,7 @@ function applyHslJitter(baseHsl, x, y, z, seed, salt, target) {
   )
 }
 
-function getTreePart(mesh) {
+export function getTreePart(mesh) {
   if (!mesh) {
     return null
   }

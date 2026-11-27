@@ -5,6 +5,7 @@ import { CHUNK_TRANSITION_DEFAULTS } from './chunks/ChunkColumnTransition.js'
 import { DEFAULT_AIRCRAFT_CONFIG } from './player/aircraftMotion.js'
 
 export const worldConfig = {
+  biomeId: 'autumnForest',
   seed: 20260608,
   postProcessing: {
     enabled: true,
@@ -17,6 +18,11 @@ export const worldConfig = {
     cellSize: 0.2,
     brickLOD: { ...BRICK_LOD_DEFAULTS },
     studShading: { ...STUD_SHADING_DEFAULTS },
+    material: {
+      roughness: 0.44,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.33,
+    },
     waterLevel: 3,
     noiseScale: 72,
     noiseOctaves: 4,
@@ -56,6 +62,7 @@ export const worldConfig = {
     ],
   },
   placement: {
+    prefabDetail: 'full',
     enablePrefabs: true,
     enableTrees: true,
     rotationStep: Math.PI / 2,
@@ -169,6 +176,11 @@ export const worldConfig = {
     flowSpeed: 0.6,
     flowStrength: 0.72,
     flowVariance: 0.55,
+    roughness: 0.39,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.33,
+  },
+  lava: {
     roughness: 0.3,
     clearcoat: 0.45,
     clearcoatRoughness: 0.2,

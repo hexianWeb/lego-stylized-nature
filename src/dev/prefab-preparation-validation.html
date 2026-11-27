@@ -22,11 +22,10 @@
   <body>
     <main>
       <h1>Prefab render preparation validation</h1>
-      <p>This development-only check uses the real WebGPU renderer, including its shadow pass. It checks cold prefab draws, instance capacity, and cancellation. GPU timing is not measured.</p>
-      <button id="run" type="button">Run checks</button>
+      <p>Samples the real WebGPU main and shadow passes across all seven levels and returns to the forest. Keep this tab visible while it runs.</p>
       <button id="run-world" type="button">Run world route</button>
       <a id="save-results" href="#" download="prefab-validation.json" aria-disabled="true">Save results</a>
-      <p>The world route samples several biomes and rebuilds real chunks. Frame times include terrain generation, uploads, and rendering; shader preparation does not remove terrain CPU costs.</p>
+      <p>Each upload sample includes the worker message handler, installing the compact instance streams, and submitting their GPU buffer writes. Waiting in the chunk queue, terrain unpacking, and GPU execution are excluded.</p>
       <h2 id="summary">Ready</h2>
       <pre id="results">Ready</pre>
     </main>

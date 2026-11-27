@@ -34,7 +34,9 @@ export default class BiomeMaskGenerator {
       this.noiseSeed = seed
     }
 
+    const id = biomes.previewBiome || this.config.biomeId
     return {
+      levelCell: this.config.biomeId ? { biomeId: id, weights: { [id]: 1 } } : null,
       table: biomes.table.map(({ id, weight }) => ({ value: id, weight })),
       regionScales: new Map(biomes.table.map(({ id, regionScale }) => [
         id,
@@ -64,11 +66,22 @@ export default class BiomeMaskGenerator {
   }
 
   getCellBiome(x, z, context = this.createSamplingContext()) {
+    if (context.levelCell && context.levelCell.biomeId !== 'volcano') return context.levelCell
     const { cellSize, jitter, blendWidth, warp } = this.config.biomes
     const warpedX = x + this.warpNoiseX(x / warp.scale, z / warp.scale) * warp.amplitude
     const warpedZ = z + this.warpNoiseZ(x / warp.scale, z / warp.scale) * warp.amplitude
     const gx = Math.floor(warpedX / cellSize)
     const gz = Math.floor(warpedZ / cellSize)
+    if (context.levelCell) {
+      let distance = Infinity
+      for (let sz = gz - 1; sz <= gz + 1; sz++) {
+        for (let sx = gx - 1; sx <= gx + 1; sx++) {
+          const site = this.getSite(sx, sz, context)
+          distance = Math.min(distance, Math.hypot(warpedX - site.x, warpedZ - site.z))
+        }
+      }
+      return { ...context.levelCell, sites: { volcano: { distance } } }
+    }
     const candidates = []
     let nearestDistance = Infinity
     const addSite = (sx, sz) => {

@@ -159,8 +159,8 @@ test('terrain, liquid pages and deferred prefabs follow the same column progress
   slot.ensurePrefabsBuilt()
   slot.setPrefabsVisible(true)
 
-  assert.deepEqual(meshes.map(mesh => mesh.instanceMatrix.array[5]), [0.5, 0.5, 0.5, 0.5])
-  assert.deepEqual(meshes.map(mesh => mesh.instanceMatrix.array[13]), [0, 0.5, 1, 1.5])
+  assert.ok(meshes.every(mesh => mesh.userData.columnReveal === slot.columnTransition.state))
+  assert.deepEqual(meshes.map(mesh => mesh.instanceMatrix.array[13]), [2, 3, 4, 5])
   assert.equal(prefab.group.visible, true)
   assert.equal(slot.group.visible, true)
 

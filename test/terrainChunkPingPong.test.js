@@ -79,11 +79,10 @@ function createPingPong() {
   })
 }
 
-test('bootstrap creates per-slot renderers for terrain prefab water and lava', () => {
+test('bootstrap creates per-slot renderers for terrain, water and lava', () => {
   const pingPong = createPingPong()
   pingPong.bootstrap(9.6, 9.6)
 
-  assert.ok(pingPong.activeSlot.prefabPlacer)
   assert.ok(pingPong.activeSlot.waterRenderer)
   assert.ok(pingPong.activeSlot.lavaRenderer)
   assert.equal(pingPong.activeSlot.waterRenderer.group.parent, pingPong.activeSlot.group)

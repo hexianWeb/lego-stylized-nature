@@ -127,7 +127,8 @@ for (const chunkMode of [true, false]) {
       const slots = world.terrainChunkManager.slots
       assert.equal(new Set(slots.map((slot) => slot.terrainRenderer.material)).size, 1)
       assert.ok(slots.every((slot) => slot.waterRenderer.material === world.materials.waterMaterial))
-      assert.ok(slots.every((slot) => slot.lavaRenderer.material === world.materials.lavaMaterial))
+      assert.ok(slots.every(slot => slot.lavaRenderer === null))
+      assert.equal(world.materials.lavaMaterial, null)
     } else {
       assert.equal(world.terrainChunkManager, null)
       assert.equal(world.terrainBrickRenderer.material, world.materials.legoMaterial)

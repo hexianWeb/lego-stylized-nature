@@ -109,10 +109,9 @@ export function createMaterialPanel(
           label: key,
         })
         .on('change', ({ value }) => {
-          for (const material of [waterMaterial, lavaMaterial]) {
-            if (material) {
-              material[key] = value
-            }
+          waterMaterial[key] = value
+          if (lavaMaterial && !config.lava) {
+            lavaMaterial[key] = value
           }
         })
     }

@@ -42,7 +42,6 @@ function populate() {
     placeholder.mesh.count = chunk.voxels.length
     placeholder.updateColors()
     patch.chunk = chunk
-    patch.transition.progress.fill(0)
     patch.transition.start(1, { x: 1, z: 0 })
   }
   applyProgress()
@@ -51,7 +50,6 @@ function populate() {
 function applyProgress() {
   const elapsed = Number(document.querySelector('#reveal').value) / 100 * 1.05
   for (const { placeholder, transition, chunk } of patches) {
-    transition.progress.fill(0)
     transition.start(1, { x: 1, z: 0 })
     transition.update(elapsed)
     placeholder.updateChunk(chunk, { columnTransition: transition })

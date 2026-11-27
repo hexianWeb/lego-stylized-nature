@@ -16,7 +16,7 @@ export default class VolcanoSurfaceFeatureGenerator {
     this.poolWarpNoise = createNoise2D(mulberry32(config.seed + 3001))
   }
 
-  apply(biomeCells, surfaceCells) {
+  apply(biomeCells, surfaceCells, origin = { x: 0, z: 0 }) {
     const depth = biomeCells.length
     const width = biomeCells[0]?.length ?? 0
     const lavaConfig = this.getLavaConfig()
@@ -38,7 +38,7 @@ export default class VolcanoSurfaceFeatureGenerator {
           continue
         }
 
-        if (this.isPoolCell(x, z, lavaConfig)) {
+        if (this.isPoolCell(origin.x + x, origin.z + z, lavaConfig)) {
           surfaceCell.isLava = true
           surfaceCell.lavaType = 'pool'
         }

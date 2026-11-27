@@ -101,7 +101,6 @@ export default class Environment {
     const pmremGenerator = new THREE.PMREMGenerator(renderer)
     let renderTarget
     try {
-      pmremGenerator.compileEquirectangularShader()
       renderTarget = pmremGenerator.fromEquirectangular(equirectTexture)
     }
     finally {

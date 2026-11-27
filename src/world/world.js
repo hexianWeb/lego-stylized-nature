@@ -22,8 +22,8 @@ import ChunkManager from './chunks/ChunkManager.js'
 import ForestTrial, { forestTrialSpawn, getForestTrialConfig } from './levels/ForestTrial.js'
 import PlayerAircraft from './player/PlayerAircraft.js'
 import { createAircraftTrainingRange } from './player/aircraftTrainingRange.js'
-import { warmupPrefabPipelines } from './prefabs/PrefabPipelineWarmup.js'
-import PrefabPlacer from './prefabs/PrefabPlacer.js'
+import PrefabPool from './prefabs/PrefabPool.js'
+import { placePrefabs, compilePlacement } from './prefabs/sparsePlacement.js'
 import PrefabRegistry from './prefabs/PrefabRegistry.js'
 import LayeredTerrainBuilder from './terrain/LayeredTerrainBuilder.js'
 import TerrainGenerator from './terrain/TerrainGenerator.js'
@@ -34,7 +34,7 @@ export default class World {
   /**
    * @param {import('../app/Experience.js').default} experience
    */
-  constructor(experience, forestTrial = null) {
+  constructor(experience, forestTrial = null, biomeId = 'autumnForest') {
     this.experience = experience
     this.scene = experience.scene
     this.group = new THREE.Group()
@@ -43,7 +43,9 @@ export default class World {
 
     this.children = []
     this.forestTrialOptions = forestTrial
-    this.config = forestTrial ? getForestTrialConfig(worldConfig, forestTrial.mode) : worldConfig
+    this.config = structuredClone(forestTrial ? getForestTrialConfig(worldConfig) : worldConfig)
+    this.config.biomeId = forestTrial ? 'autumnForest' : biomeId
+    this.config.biomes.previewBiome = this.config.biomeId
     this.terrainMap = null
     this.terrainPlacements = []
 
@@ -60,13 +62,12 @@ export default class World {
     this.terrainBrickRenderer = null
     this.waterBrickRenderer = null
     this.lavaBrickRenderer = null
-    this.prefabPlacer = null
+    this.prefabPool = null
     this.prefabRegistry = null
     this.prefabShadowBounds = null
     this.playerAircraft = null
     this.aircraftTrainingRange = null
     this.terrainChunkManager = null
-    this.prefabWarmup = null
     this.disposed = false
   }
 
@@ -122,13 +123,15 @@ export default class World {
         studLayout: this.brickLOD.studLayout,
       })
 
-      const prefabRegistry = new PrefabRegistry(resources)
+      const prefabRegistry = new PrefabRegistry(this.levelResources ?? resources)
       this.prefabRegistry = prefabRegistry
-      if (useChunkTerrain)
-        this.measurePrefabShadowBounds()
+      const biome = this.biomeRegistry.get(this.config.biomeId)
+      const prototypes = prefabRegistry.bakeLevel(biome)
+      this.prefabPool = new PrefabPool(this.config, biome, prototypes, this.materials.reveal)
+      this.group.add(this.prefabPool.group)
+      this.measurePrefabShadowBounds(prototypes)
 
       if (useChunkTerrain) {
-        const preparation = this.experience.renderer?.prefabPreparation
         this.terrainChunkManager = new ChunkManager({
           config: this.config,
           terrainGenerator: this.terrainGenerator,
@@ -137,12 +140,9 @@ export default class World {
           brickGeometry: this.brickGeometry,
           parentGroup: this.group,
           biomeRegistry: this.biomeRegistry,
-          prefabRegistry,
+          prefabPool: this.prefabPool,
           materials: this.materials,
           buildWorkers: ChunkBuildWorkerPool.create(this.config.chunks),
-          prepareAhead: preparation?.metrics.enabled === true,
-          isTerrainReady: preparation?.isObjectReady,
-          releaseSceneObjects: group => this.experience.renderer?.releaseSceneObjects?.(group),
         })
       }
       else {
@@ -156,7 +156,7 @@ export default class World {
 
       if (!useChunkTerrain) {
         const waterEnabled = this.config.water?.enableWater !== false
-        if (waterEnabled) {
+        if (waterEnabled && this.materials.waterMaterial) {
           this.waterBrickRenderer = new WaterBrickRenderer({
             config: this.config,
             brickGeometry: this.brickGeometry,
@@ -164,20 +164,14 @@ export default class World {
           })
           this.addSystem(this.waterBrickRenderer)
         }
-        this.lavaBrickRenderer = new LavaBrickRenderer({
-          config: this.config,
-          brickGeometry: this.brickGeometry,
-          materials: this.materials,
-        })
-        this.addSystem(this.lavaBrickRenderer)
-
-        this.prefabPlacer = new PrefabPlacer({
-          config: this.config,
-          biomeRegistry: this.biomeRegistry,
-          prefabRegistry,
-          materials: this.materials,
-        })
-        this.addSystem(this.prefabPlacer)
+        if (this.materials.lavaMaterial) {
+          this.lavaBrickRenderer = new LavaBrickRenderer({
+            config: this.config,
+            brickGeometry: this.brickGeometry,
+            materials: this.materials,
+          })
+          this.addSystem(this.lavaBrickRenderer)
+        }
       }
 
       this.playerAircraft = new PlayerAircraft(this.experience, {
@@ -212,9 +206,11 @@ export default class World {
     }
 
     const useChunkTerrain = Boolean(this.terrainChunkManager)
-    if (!useChunkTerrain && !this.waterBrickRenderer && !this.lavaBrickRenderer) {
+    if (!useChunkTerrain && !this.terrainBrickRenderer) {
       return
     }
+    if (this.prefabPool)
+      this.prefabPool.plan = compilePlacement(this.config, this.biomeRegistry.get(this.config.biomeId), this.prefabPool.radii)
 
     const { width, depth, cellSize, maxHeight, layerHeight } = this.config.terrain
     const playerPosition = this.playerAircraft?.state?.position
@@ -257,8 +253,8 @@ export default class World {
       this.heightfieldAO,
     )
     this.waterBrickRenderer?.build(this.terrainMap)
-    this.lavaBrickRenderer.build(this.terrainMap)
-    this.prefabPlacer?.build(this.terrainMap)
+    this.lavaBrickRenderer?.build(this.terrainMap)
+    if (this.prefabPool) this.prefabPool.setSlot(0, placePrefabs(this.prefabPool.plan, this.terrainMap, 0))
     this.playerAircraft?.snapToSurface?.()
     this.aircraftTrainingRange?.reset(this.playerAircraft.state)
 
@@ -313,11 +309,7 @@ export default class World {
     if (this.lavaBrickRenderer?.group) {
       this.lavaBrickRenderer.group.visible = !preview && !useChunkTerrain
     }
-    if (this.prefabPlacer?.group) {
-      this.prefabPlacer.group.visible = !preview && !useChunkTerrain
-        && (this.config.placement?.enablePrefabs !== false
-          || this.config.placement?.enableTrees !== false)
-    }
+    if (this.prefabPool) this.prefabPool.group.visible = !preview
     if (this.playerAircraft?.group) {
       this.playerAircraft.group.visible = !preview
     }
@@ -353,22 +345,14 @@ export default class World {
       debug.ui.refresh()
     }
     const onPlacementVisibilityChange = () => {
-      const enabled = this.config.placement.enablePrefabs !== false
-        || this.config.placement.enableTrees !== false
-      if (this.terrainChunkManager) {
-        this.terrainChunkManager.syncPlacementVisibility()
-      }
-      else if (this.prefabPlacer) {
-        this.prefabPlacer.syncVariantGroupVisibility()
-        this.prefabPlacer.group.visible = enabled
-          && !isTerrainPreview(this.config)
-      }
+      this.prefabPool?.syncVisibility()
+      this.terrainChunkManager?.syncPlacementVisibility()
     }
 
     createTerrainPanel(debug, this.config, onRegenerate)
     createTerrainColorPanel(debug, this.config, this.biomeRegistry, () => this.refreshTerrainColors(), () => this.getTerrainColorHistogram())
     createAOPanel(debug, this.config, onRegenerate, onAOPreviewChange)
-    createBiomePanel(debug, this.config, onRegenerate)
+    if (!this.forestTrialOptions) createBiomePanel(debug, this.config, id => this.experience.switchBiome(id))
     createPlacementPanel(debug, this.config, onRegenerate, onPlacementVisibilityChange)
     createMaterialPanel(debug, this.config, this.materials, onRegenerate)
 
@@ -420,24 +404,16 @@ export default class World {
     this.forestTrial?.update()
   }
 
-  measurePrefabShadowBounds() {
+  measurePrefabShadowBounds(prototypes) {
     const bounds = { horizontal: 0, minY: 0, maxY: 0 }
-    const box = new THREE.Box3()
-    for (const [id, entry] of Object.entries(this.prefabRegistry?.manifest ?? {})) {
-      for (let index = 0; index < (entry.variants?.length ?? 0); index++) {
-        const scene = this.prefabRegistry.getVariantAsset(id, index)?.scene
-        if (!scene)
-          continue
-        box.setFromObject(scene)
-        if (box.isEmpty())
-          continue
-        bounds.horizontal = Math.max(bounds.horizontal, Math.hypot(
-          Math.max(Math.abs(box.min.x), Math.abs(box.max.x)),
-          Math.max(Math.abs(box.min.z), Math.abs(box.max.z)),
-        ))
-        bounds.minY = Math.min(bounds.minY, box.min.y)
-        bounds.maxY = Math.max(bounds.maxY, box.max.y)
-      }
+    for (const { geometry } of prototypes.values()) {
+      const box = geometry.boundingBox
+      bounds.horizontal = Math.max(bounds.horizontal, Math.hypot(
+        Math.max(Math.abs(box.min.x), Math.abs(box.max.x)),
+        Math.max(Math.abs(box.min.z), Math.abs(box.max.z)),
+      ))
+      bounds.minY = Math.min(bounds.minY, box.min.y)
+      bounds.maxY = Math.max(bounds.maxY, box.max.y)
     }
     this.prefabShadowBounds = bounds
   }
@@ -457,41 +433,46 @@ export default class World {
   }
 
   async warmupPrefabPipelines(renderer, camera, renderFrame) {
-    this.prefabWarmup?.dispose()
-    const warmup = await warmupPrefabPipelines({
-      renderer,
-      scene: this.scene,
-      camera,
-      config: this.config,
-      prefabRegistry: this.prefabRegistry,
-      materials: this.materials,
-      renderFrame,
-      retainPipelines: true,
-    })
-    if (this.disposed)
-      warmup.dispose?.()
-    else this.prefabWarmup = warmup
-    return warmup
+    // Compile with the persistent objects, then exercise the actual scene and
+    // shadow render targets (including prototypes absent from the spawn chunk).
+    const meshes = this.prefabPool?.group.children ?? []
+    const saved = meshes.map(mesh => [mesh.visible, mesh.geometry.instanceCount])
+    try {
+      for (const mesh of meshes) {
+        mesh.visible = true
+        mesh.geometry.instanceCount = Math.max(1, mesh.geometry.instanceCount)
+      }
+      await renderer.compileAsync(this.scene, camera)
+      if (!this.disposed) renderFrame?.()
+    }
+    finally {
+      meshes.forEach((mesh, i) => { [mesh.visible, mesh.geometry.instanceCount] = saved[i] })
+    }
   }
 
   dispose() {
     if (this.disposed)
       return
     this.disposed = true
-    this.experience.renderer?.releaseSceneObjects?.(this.group)
+    // Ordinary Mesh clones borrow common GLB resources. Notify r187's public
+    // object disposal listener without disposing the geometry/material they borrow.
+    this.group.traverse(object => {
+      if (object.isMesh && !object.isInstancedMesh) object.dispatchEvent({ type: 'dispose' })
+    })
     this.forestTrial?.dispose()
     this.aircraftTrainingRange?.dispose()
     this.aircraftTrainingRange = null
-    this.prefabWarmup?.dispose()
-    this.prefabWarmup = null
     for (const child of this.children) {
       child.dispose?.()
     }
     this.terrainChunkManager?.dispose()
     this.terrainChunkManager = null
+    this.prefabPool?.dispose()
+    this.prefabPool = null
     this.prefabRegistry?.dispose?.()
     this.materials?.dispose()
     this.materials = null
+    this.levelResources?.dispose()
     this.brickLOD?.dispose()
     this.brickLOD = null
     this.brickGeometry?.dispose()
@@ -508,7 +489,6 @@ export default class World {
     this.terrainBrickRenderer = null
     this.waterBrickRenderer = null
     this.lavaBrickRenderer = null
-    this.prefabPlacer = null
     this.playerAircraft = null
     this.prefabRegistry = null
     this.children.length = 0

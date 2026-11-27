@@ -99,7 +99,7 @@ test('a large box stays intact until its trailing terrain column starts, in all 
     placeholder.update({ x: 0, z: 0 }, slots)
     const partial = chunkMatrices(placeholder, '0:0')
     for (const [index, voxel] of placeholder.cache.get('0:0').voxels.entries()) {
-      if (voxel.cells.some(cell => transition.progress[cell] === 0))
+      if (voxel.cells.some(cell => transition.progressAt(cell) === 0))
         assert.equal(partial[index * 16], initial[index * 16], 'unrevealed columns retain full cover')
     }
     transition.update(1.05)
@@ -125,11 +125,11 @@ test('coarse boxes follow each rising column while queued neighbors remain fully
   placeholder.cache.get('0:0').voxels.forEach((voxel, index) => {
     const offset = index * 16
     if (partial[offset] < initial[offset]) {
-      assert.ok(Math.min(...voxel.cells.map(cell => transition.progress[cell])) > 0, 'only columns that have started rising dissolve')
+      assert.ok(Math.min(...voxel.cells.map(cell => transition.progressAt(cell))) > 0, 'only columns that have started rising dissolve')
       assert.ok(partial[offset + 13] > initial[offset + 13], 'shrinking pieces float gently upward')
       shrinking++
     }
-    if (Math.min(...voxel.cells.map(cell => transition.progress[cell])) === 0) {
+    if (Math.min(...voxel.cells.map(cell => transition.progressAt(cell))) === 0) {
       assert.deepEqual(partial.slice(offset, offset + 16), initial.slice(offset, offset + 16))
       waiting++
     }

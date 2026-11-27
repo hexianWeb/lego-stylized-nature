@@ -131,12 +131,11 @@ class MidTerrainPatch {
     this.mesh.visible = !slot || transition?.active === true
     if (!this.mesh.visible || (!transition?.active && !this.revealing)) return
     this.revealing = Boolean(transition?.active)
-    const progress = transition?.progress
     let changed = false
     for (let i = 0; i < this.tiles.length; i++) {
       const tile = this.tiles[i]
       const [a, b, c, d] = tile.cells
-      const p = progress ? Math.min(progress[a], progress[b], progress[c], progress[d]) : 0
+      const p = transition ? Math.min(transition.progressAt(a), transition.progressAt(b), transition.progressAt(c), transition.progressAt(d)) : 0
       const t = THREE.MathUtils.smoothstep(p, tile.dissolveStart, tile.dissolveEnd)
       const value = Math.fround(1 - t)
       if (this.cover.array[this.offsets[i]] === value) continue
@@ -147,7 +146,7 @@ class MidTerrainPatch {
   }
 
   dispose(releaseSceneObjects) {
-    // r185's shared material retains per-object bindings after geometry disposal.
+    this.mesh.dispatchEvent({ type: 'dispose' })
     releaseSceneObjects?.(this.mesh)
     this.mesh.removeFromParent()
     this.mesh.dispose?.()

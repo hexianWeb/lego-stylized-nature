@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { createReveal } from './chunks/chunkReveal.js'
 import { createLavaMaterial } from '../materials/tsl/lavaMaterial.js'
 import { createLegoMaterial } from '../materials/tsl/legoMaterial.js'
 import { createWaterMaterial } from '../materials/tsl/waterMaterial.js'
@@ -10,21 +11,27 @@ import { resolveTreeMaterial } from './prefabs/treeMaterial.js'
 export default class WorldMaterials {
   constructor({ config = {}, waterNoiseTexture = null, lavaConfig = {}, studLayout = null } = {}) {
     const waterConfig = config.water ?? {}
+    const lavaSurface = config.lava ?? waterConfig
     this.legoMaterial = createLegoMaterial({ studs: studLayout, studShading: config.terrain?.studShading })
+    this.legoMaterial.setValues(config.terrain?.material)
     this.previewMaterial = new THREE.MeshBasicNodeMaterial()
-    this.waterMaterial = createWaterMaterial(waterConfig, waterNoiseTexture)
-    this.lavaMaterial = createLavaMaterial({
+    this.waterMaterial = ['desert', 'volcano'].includes(config.biomeId) ? null : createWaterMaterial(waterConfig, waterNoiseTexture)
+    this.lavaMaterial = !config.biomeId || config.biomeId === 'volcano' ? createLavaMaterial({
       textureScale: waterConfig.textureScale,
       flowSpeed: waterConfig.flowSpeed,
       flowStrength: waterConfig.flowStrength,
       flowVariance: waterConfig.flowVariance,
-      roughness: waterConfig.roughness,
-      clearcoat: waterConfig.clearcoat,
-      clearcoatRoughness: waterConfig.clearcoatRoughness,
+      roughness: lavaSurface.roughness,
+      clearcoat: lavaSurface.clearcoat,
+      clearcoatRoughness: lavaSurface.clearcoatRoughness,
       darkColor: lavaConfig.darkColor,
       midColor: lavaConfig.midColor,
       lightColor: lavaConfig.lightColor,
-    }, waterNoiseTexture, this.waterMaterial.userData.uniforms)
+    }, waterNoiseTexture, this.waterMaterial?.userData.uniforms) : null
+    this.reveal = createReveal(config)
+    for (const material of [this.legoMaterial, this.previewMaterial, this.waterMaterial, this.lavaMaterial]) {
+      if (material) material.positionNode = this.reveal.terrainPosition
+    }
     this.treeMaterials = new Map()
     this.tintMaterials = new Map()
     this.instanceColorMaterials = new Map()
@@ -62,7 +69,7 @@ export default class WorldMaterials {
       }
     }
     for (const material of materials) {
-      material.dispose()
+      material?.dispose()
     }
     this.treeMaterials.clear()
     this.tintMaterials.clear()

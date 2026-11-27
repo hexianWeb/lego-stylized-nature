@@ -6,25 +6,30 @@ import BiomeRegistry from '../src/world/biomes/BiomeRegistry.js'
 import BiomeMaskGenerator from '../src/world/biomes/BiomeMaskGenerator.js'
 import { buildPackedChunk, createChunkBuilder, unpackChunkBuild } from '../src/world/chunks/chunkBuildData.js'
 import PrefabRegistry from '../src/world/prefabs/PrefabRegistry.js'
-import PrefabPlacer from '../src/world/prefabs/PrefabPlacer.js'
+import { placePrefabs } from '../src/world/prefabs/sparsePlacement.js'
+import { bakePrototype } from '../src/world/prefabs/bakePrototype.js'
 import { canPlacePrefab, samplePlacementDensity } from '../src/world/prefabs/placementRules.js'
 
 const biomeIds = ['snowForest', 'meadow', 'wetland']
 
 function createConfig(biomeId) {
   const config = structuredClone(worldConfig)
+  config.biomeId = biomeId
   config.biomes.previewBiome = biomeId
   return config
 }
 
-function placementRecords(placer, map, include = () => true) {
-  return [...placer.collectTransforms(map).values()]
-    .flatMap(bucket => bucket.transforms.filter(include).map(({ position, ...transform }) => ({
-      prefabId: bucket.prefabId,
-      variantIndex: bucket.variantIndex,
-      ...transform,
-    })))
-    .sort((a, b) => a.z - b.z || a.x - b.x)
+function placementRecords(plan, map, include = () => true) {
+  const records = []
+  placePrefabs(plan, map, 0).forEach((stream, prototype) => {
+    for (let i = 0; i < stream.length; i += 4) {
+      const cell = stream[i + 3] >>> 13
+      const record = { prototype, x: map.origin.x + cell % map.visibleSize,
+        z: map.origin.z + Math.floor(cell / map.visibleSize), y: stream[i + 1], flags: stream[i + 3] & 511 }
+      if (include(record)) records.push(record)
+    }
+  })
+  return records.sort((a, b) => a.z - b.z || a.x - b.x)
 }
 
 test('new biomes produce snowy relief, open hills and shallow wetland islands', () => {
@@ -50,13 +55,12 @@ for (const id of biomeIds) {
   test(`${id} terrain and vegetation agree across chunk overlaps and worker transfers`, () => {
     const config = createConfig(id)
     const builder = createChunkBuilder(config)
-    const registry = new PrefabRegistry({ items: {} })
-    const placer = new PrefabPlacer({ config, biomeRegistry: new BiomeRegistry(), prefabRegistry: registry, materials: {} })
+    const placer = builder.plan
     const job = { origin: { x: -40, z: -32 }, size: 64, halo: 8 }
     const first = builder.terrainGenerator.generateChunk(job)
     const second = builder.terrainGenerator.generateChunk({ ...job, origin: { x: -8, z: -32 } })
     const restored = unpackChunkBuild(structuredClone(buildPackedChunk(builder, job))).terrainMap
-    try {
+    {
       const records = placementRecords(placer, first)
       assert.ok(records.length > 0)
       assert.deepEqual(placementRecords(placer, restored), records)
@@ -72,15 +76,12 @@ for (const id of biomeIds) {
         }
       }
     }
-    finally {
-      placer.dispose()
-      registry.dispose()
-    }
   })
 }
 
 test('desert heights agree when the same world cells are sampled in overlapping chunks', () => {
   const config = structuredClone(worldConfig)
+  config.biomes.previewBiome = 'desert'
   const { size, halo } = config.chunks
   const { terrainGenerator } = createChunkBuilder(config)
   const origin = { x: size, z: size * 5 }
@@ -182,8 +183,6 @@ test('new prefab builders instantiate with valid bounds and keep snow separate f
   const config = structuredClone(worldConfig)
   const registry = new PrefabRegistry({ items: {} })
   const materials = new WorldMaterials({ config })
-  const placer = new PrefabPlacer({ config, biomeRegistry: new BiomeRegistry(), prefabRegistry: registry, materials })
-  const groups = []
   try {
     for (const [id, biomeId] of [
       ['snowPine', 'snowForest'], ['iceCluster', 'snowForest'],
@@ -192,28 +191,21 @@ test('new prefab builders instantiate with valid bounds and keep snow separate f
       const entry = registry.get(id).entry
       for (let variant = 0; variant < entry.variants.length; variant++) {
         const source = registry.getVariantAsset(id, variant).scene
-        const group = placer.buildVariantInstances(source, [{ position: [0, 0, 0], rotationY: 0, x: 0, y: 0, z: 0, instanceColorIndex: 1 }], entry, null, id, biomeId)
-        groups.push(group)
-        assert.ok(group.children.length > 0 && group.children.length <= 3)
-        for (const mesh of group.children) {
-          assert.ok(Number.isFinite(mesh.boundingSphere.radius) && mesh.boundingSphere.radius > 0)
-          assert.ok([...mesh.geometry.attributes.position.array].every(Number.isFinite))
-        }
+        const geometry = bakePrototype(source, entry, new BiomeRegistry().get(biomeId))
+        assert.ok(!geometry.boundingBox.isEmpty())
+        assert.ok(geometry.attributes.position.array.every(Number.isFinite))
+        const modes = new Set(geometry.attributes.aColorMode.array)
         if (id === 'snowPine') {
-          const snowIndex = source.children.findIndex(child => child.name === 'snowPine_snow')
-          assert.equal(group.children[snowIndex].instanceColor, null)
-          assert.equal(group.children[snowIndex].material, source.children[snowIndex].material)
+          assert.deepEqual(modes, new Set([0, 2, 3]))
         }
         if (entry.instanceColors) {
-          const index = source.children.findIndex(child => child.name.endsWith('_InstanceColor'))
-          assert.ok(group.children[index].instanceColor)
+          assert.ok(modes.has(1))
         }
+        geometry.dispose()
       }
     }
   }
   finally {
-    for (const group of groups) group.traverse(node => node.isInstancedMesh && node.dispose())
-    placer.dispose()
     materials.dispose()
     registry.dispose()
   }

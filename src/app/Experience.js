@@ -11,6 +11,15 @@ import WorldCamera from '../world/camera.js'
 import Environment from '../world/environment.js'
 import World from '../world/world.js'
 import { worldConfig } from '../world/WorldConfig.js'
+import sources from '../assets/sources.js'
+import BiomeRegistry from '../world/biomes/BiomeRegistry.js'
+import { levelVariants } from '../world/prefabs/levelPrototypes.js'
+
+const prefabSource = s => /^model\/(?:prefab|tree)\//.test(s.path)
+function loadLevelAssets(id) {
+  const names = new Set(levelVariants(new BiomeRegistry().get(id)).map(v => v.variant.source))
+  return new Resources(sources.filter(s => names.has(s.name)).map(s => ({ ...s, required: true })))
+}
 
 export default class Experience {
   /**
@@ -35,8 +44,11 @@ export default class Experience {
     this.worldCamera = new WorldCamera(this.sizes)
     this.scene.add(this.worldCamera.instance)
 
-    this.resources = new Resources()
-    this.world = new World(this, forestTrial)
+    this.resources = new Resources(sources.filter(s => !prefabSource(s)))
+    const requested = new URLSearchParams(window.location.search).get('biome')
+    const level = worldConfig.biomes.table.some(entry => entry.id === requested) ? requested : 'autumnForest'
+    this.world = new World(this, forestTrial, level)
+    this.world.levelResources = loadLevelAssets(this.world.config.biomeId)
     this.audio = new ExplorerAudio(this)
     const uiRoot = document.getElementById('explorer-ui')
     this.ui = uiRoot ? new ExplorerUI(uiRoot, this) : null
@@ -55,9 +67,8 @@ export default class Experience {
       waterInstances: 0,
       chunkBuildMs: 0,
       prefabBuildMs: 0,
-      prefabPreparePending: 0,
-      prefabPrepareMaxSliceMs: 0,
-      prefabPrepareFailed: 0,
+      prefabMainDraws: 0,
+      prefabShadowDraws: 0,
     }
     this.initTimings = {}
     this._gpuTimingPending = false
@@ -99,7 +110,8 @@ export default class Experience {
     this.ui?.setStage(0.24, '正在收集积木与树木…')
     const rendererReady = performance.now()
     this.initTimings.rendererMs = rendererReady - started
-    await this.resources.ready
+    await Promise.all([this.resources.ready, this.world.levelResources?.ready])
+    this.world.levelResources?.assertRequired()
     const resourcesReady = performance.now()
     this.initTimings.resourcesWaitMs = resourcesReady - rendererReady
     this.resources.assertRequired()
@@ -129,7 +141,6 @@ export default class Experience {
       this.worldCamera.instance,
       () => this.renderer.render(),
     )
-    await this.renderer.prepareVisiblePrefabs?.()
     this.initTimings.warmupMs = performance.now() - worldReady
     this.initTimings.totalMs = performance.now() - started
     if (this.disposed) {
@@ -140,12 +151,49 @@ export default class Experience {
       createPerformancePanel(this.debug, this)
       this.environment.debuggerInit(this.debug)
       this.worldCamera.debuggerInit(this.debug)
-      this.world.debuggerInit(this.debug)
+      this.bindWorldDebug()
     }
     if (!deferReady) {
-      this.renderer.beginInteractivePreparation?.()
       this.audio?.setReady()
       this.ui?.setReady()
+    }
+  }
+
+  bindWorldDebug() {
+    this.levelFolder?.dispose()
+    this.levelFolder = this.debug.addFolder({ title: 'World', expanded: true })
+    this.world.debuggerInit({ active: true, ui: this.debug.ui, addFolder: options => this.levelFolder.addFolder(options) })
+  }
+
+  async switchBiome(id) {
+    if (this.disposed || this.switchingLevel || this.world.forestTrialOptions || id === this.world.config.biomeId) return
+    if (!worldConfig.biomes.table.some(b => b.id === id)) throw new RangeError(`Unknown biome: ${id}`)
+    const previous = this.world
+    const next = new World(this, null, id)
+    next.levelResources = loadLevelAssets(id)
+    this.switchingLevel = next
+    try {
+      await next.levelResources.ready
+      if (this.disposed) return
+      next.levelResources.assertRequired()
+      previous.group.visible = false
+      next.build()
+      await next.warmupPrefabPipelines(this.renderer.instance, this.worldCamera.instance, () => this.renderer.render())
+      if (this.disposed) return
+      this.world = next
+      previous.dispose()
+      if (this.debug.active) this.bindWorldDebug()
+      const url = new URL(window.location.href)
+      url.searchParams.set('biome', id)
+      history.replaceState(null, '', url)
+      this.ui?.syncPause()
+    }
+    finally {
+      if (this.world !== next) {
+        next.dispose()
+        previous.group.visible = true
+      }
+      this.switchingLevel = null
     }
   }
 
@@ -159,7 +207,6 @@ export default class Experience {
     }
     this.audio?.setReady()
     if (!this.ui) {
-      this.renderer.beginInteractivePreparation?.()
       return
     }
 
@@ -180,17 +227,12 @@ export default class Experience {
       return
     }
 
-    await this.renderer.prepareVisiblePrefabs?.({ waitForGPU: true })
-    if (this.disposed) {
-      return
-    }
     this.initTimings.flightWindowMs = performance.now() - preparing
     await this.ui.playCloudReveal()
     if (this.disposed) {
       return
     }
 
-    this.renderer.beginInteractivePreparation?.()
     this.ui.setReady()
   }
 
@@ -234,7 +276,7 @@ export default class Experience {
   update(timestamp) {
     const started = this.debug.active ? performance.now() : 0
     this.time.update(timestamp)
-    if (this.platformPaused) {
+    if (this.platformPaused || this.switchingLevel) {
       return
     }
     this.world.update(timestamp)
@@ -251,7 +293,8 @@ export default class Experience {
   updatePerformanceMetrics() {
     const renderer = this.renderer.instance
     const manager = this.world.terrainChunkManager
-    const preparation = this.renderer.prefabPreparation?.metrics
+    const prefabs = this.world.prefabPool
+    const drawn = prefabs?.group.visible ? prefabs.group.children.filter(m => m.visible && m.geometry.instanceCount > 0) : []
     Object.assign(this.performance, {
       drawCalls: renderer.info.render.drawCalls,
       triangles: renderer.info.render.triangles,
@@ -264,9 +307,8 @@ export default class Experience {
       prefabBuildMs: manager
         ? Math.max(0, ...manager.slots.map(slot => slot.prefabBuildMs ?? 0))
         : 0,
-      prefabPreparePending: preparation?.pending ?? 0,
-      prefabPrepareMaxSliceMs: preparation?.maxSliceMs ?? 0,
-      prefabPrepareFailed: preparation?.failed ?? 0,
+      prefabMainDraws: drawn.length,
+      prefabShadowDraws: drawn.filter(m => m.castShadow).length,
     })
 
     if (!renderer.backend.trackTimestamp || this._gpuTimingPending) {
@@ -294,7 +336,6 @@ export default class Experience {
       dpr: window.devicePixelRatio,
       init: { ...this.initTimings },
       chunk: { ...manager?.buildTimings },
-      prefabPreparation: { ...this.renderer.prefabPreparation?.metrics },
       memory: { ...this.renderer.instance.info.memory },
       loadedChunks: manager?.activeSlots.size ?? 0,
       waterMeshes: manager
@@ -329,6 +370,7 @@ export default class Experience {
     this.ui?.dispose()
     this.audio?.dispose()
     this.world.dispose()
+    this.switchingLevel?.dispose()
     this.environment.dispose()
     this.worldCamera.dispose()
     this.debug.dispose()

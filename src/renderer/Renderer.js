@@ -11,8 +11,6 @@ import {
   vec4,
 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
-import { installObjectResourceCleanup } from './installObjectResourceCleanup.js'
-import { installPrefabRenderPreparation } from './installPrefabRenderPreparation.js'
 
 // dist is scaled so screen corners sit near 1.0 (~sqrt(2)/2 * 1.42)
 const VIGNETTE_INNER = 0.22
@@ -57,7 +55,7 @@ export default class Renderer {
     this.instance.toneMapping = THREE.ACESFilmicToneMapping
     this.instance.toneMappingExposure = 1.22
     this.instance.shadowMap.enabled = true
-    this.instance.shadowMap.type = THREE.PCFSoftShadowMap
+    this.instance.shadowMap.type = THREE.PCFShadowMap
     // Count all scene, shadow and postprocessing passes in one game frame.
     this.instance.info.autoReset = false
 
@@ -70,8 +68,6 @@ export default class Renderer {
     this.pipelineNodes = []
     this.initialized = false
     this.disposed = false
-    this.prefabPreparation = null
-    this.gpuWarmupWaiters = new Set()
   }
 
   /**
@@ -110,46 +106,6 @@ export default class Renderer {
       this.instance.dispose()
       throw new Error('[Renderer] Disposed during initialization')
     }
-    this.objectResourceCleanup = installObjectResourceCleanup(this.instance)
-    this.prefabPreparation = installPrefabRenderPreparation(this.instance)
-  }
-
-  releaseSceneObjects(group) {
-    this.prefabPreparation?.releaseGroup(group)
-    this.objectResourceCleanup?.releaseGroup(group)
-  }
-
-  async prepareVisiblePrefabs({ waitForGPU = false } = {}) {
-    // Rendering discovers the exact main and shadow RenderObjects. Preparing one
-    // pass may expose another, so drain until a complete render queues no work.
-    const preparation = this.prefabPreparation
-    if (!preparation)
-      return
-    await preparation.drain(async () => {
-      do {
-        await preparation.whenIdle()
-        if (this.disposed)
-          return
-        this.render()
-      } while (preparation.metrics.pending > 0)
-    })
-    const queue = this.instance.backend?.device?.queue
-    if (waitForGPU && !this.disposed && queue?.onSubmittedWorkDone) {
-      await new Promise((resolve) => {
-        const done = () => {
-          clearTimeout(timeout)
-          this.gpuWarmupWaiters.delete(done)
-          resolve()
-        }
-        const timeout = setTimeout(done, 2000)
-        this.gpuWarmupWaiters.add(done)
-        queue.onSubmittedWorkDone().then(done, done)
-      })
-    }
-  }
-
-  beginInteractivePreparation() {
-    this.prefabPreparation?.beginInteractivePreparation()
   }
 
   /**
@@ -168,18 +124,12 @@ export default class Renderer {
     else {
       this.instance.render(this.scene, this.camera)
     }
-    this.prefabPreparation?.finishFrame()
   }
 
   disposePipeline() {
     this.renderPipeline?.dispose()
     const nodes = new Set(this.pipelineNodes ?? [])
     for (const node of nodes) {
-      // r185's RTTNode inherits Node.dispose() without releasing these allocations.
-      if (node.isRTTNode) {
-        node.renderTarget.dispose()
-        node._quadMesh.material.dispose()
-      }
       node.dispose()
     }
     this.pipelineNodes = []
@@ -191,9 +141,6 @@ export default class Renderer {
       return
     }
     this.disposed = true
-    for (const finish of this.gpuWarmupWaiters ?? []) finish()
-    this.prefabPreparation?.dispose()
-    this.prefabPreparation = null
     this.disposePipeline()
     // r185's dispose() calls setAnimationLoop(), which initializes an unready renderer.
     if (this.initialized) {
@@ -201,6 +148,5 @@ export default class Renderer {
     }
     this.scene = null
     this.camera = null
-    this.objectResourceCleanup = null
   }
 }

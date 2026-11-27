@@ -2,7 +2,6 @@ import HeightfieldAO from '../bricks/HeightfieldAO.js'
 import LavaBrickRenderer from '../bricks/LavaBrickRenderer.js'
 import TerrainBrickRenderer from '../bricks/TerrainBrickRenderer.js'
 import WaterBrickRenderer from '../bricks/WaterBrickRenderer.js'
-import PrefabPlacer from '../prefabs/PrefabPlacer.js'
 import {
   coordsEqual,
   getPrefetchChunkCoord,
@@ -53,16 +52,6 @@ export default class TerrainChunkPingPong {
   }
 
   createSlot(index, brickGeometry) {
-    const prefabsEnabled = this.config.placement?.enablePrefabs !== false
-    const prefabPlacer = prefabsEnabled && this.prefabRegistry && this.biomeRegistry
-      ? new PrefabPlacer({
-          config: this.config,
-          biomeRegistry: this.biomeRegistry,
-          prefabRegistry: this.prefabRegistry,
-          materials: this.materials,
-        })
-      : null
-
     const waterEnabled = this.config.water?.enableWater !== false
     return new ChunkRenderSlot({
       index,
@@ -74,7 +63,6 @@ export default class TerrainChunkPingPong {
         materials: this.materials,
       }),
       heightfieldAO: new HeightfieldAO({ config: this.config }),
-      prefabPlacer,
       waterRenderer: waterEnabled
         ? new WaterBrickRenderer({
             config: this.config,

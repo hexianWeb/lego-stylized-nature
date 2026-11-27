@@ -1,4 +1,4 @@
-import { pickWeighted, placementRandom01, random01, snapValue } from '../../utils/random.js'
+import { hashString, pickWeighted, random01, snapValue } from '../../utils/random.js'
 
 export function canPlacePrefab(rule, manifestEntry, biomeCell, surfaceCell, waterLevel = 0) {
   const placement = manifestEntry.placement ?? {}
@@ -42,11 +42,11 @@ export function samplePlacementDensity(rule, x, z, seed) {
   const gz = Math.floor(z / scale)
   const tx = smoothstep(x / scale - gx)
   const tz = smoothstep(z / scale - gz)
-  const salt = `${rule.id}:patch`
-  const a = placementRandom01(gx, gz, seed, salt)
-  const b = placementRandom01(gx + 1, gz, seed, salt)
-  const c = placementRandom01(gx, gz + 1, seed, salt)
-  const d = placementRandom01(gx + 1, gz + 1, seed, salt)
+  const salt = rule.patchSalt ?? seed + hashString(`${rule.id}:patch`)
+  const a = random01(gx, gz, salt)
+  const b = random01(gx + 1, gz, salt)
+  const c = random01(gx, gz + 1, salt)
+  const d = random01(gx + 1, gz + 1, salt)
   const noise = (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz
   const coverage = smoothstep(Math.max(0, Math.min(1, (noise - 0.35) / 0.3)))
   return minDensity + (rule.density - minDensity) * coverage

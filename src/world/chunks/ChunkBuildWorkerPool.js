@@ -13,7 +13,14 @@ export default class ChunkBuildWorkerPool {
     this.nextJobId = 1
 
     for (let i = 0; i < count; i++) {
-      const worker = createWorker()
+      let worker
+      try {
+        worker = createWorker()
+      }
+      catch (error) {
+        this.terminate()
+        throw error
+      }
       worker.onmessage = ({ data }) => this.handleMessage(worker, data)
       worker.onerror = (event) => {
         event.preventDefault?.()
@@ -29,11 +36,17 @@ export default class ChunkBuildWorkerPool {
     if (count <= 0 || typeof Worker === 'undefined') {
       return null
     }
-    return new ChunkBuildWorkerPool({ count })
+    try {
+      return new ChunkBuildWorkerPool({ count })
+    }
+    catch (error) {
+      console.warn('[ChunkBuildWorkerPool] Workers unavailable; using the synchronous builder.', error)
+      return null
+    }
   }
 
   hasIdleWorker() {
-    return this.idleWorkers.length > 0
+    return Boolean(this.failure) || this.idleWorkers.length > 0
   }
 
   /**
@@ -41,23 +54,34 @@ export default class ChunkBuildWorkerPool {
    * @param {(packed: object | null, error?: string) => void} onDone
    */
   run(job, onDone) {
+    if (this.failure) {
+      onDone(null, this.failure)
+      return
+    }
     const worker = this.idleWorkers.pop()
     if (!worker) {
       throw new Error('[ChunkBuildWorkerPool] No idle worker')
     }
     const id = this.nextJobId++
     this.callbacks.set(id, onDone)
-    worker.postMessage({ ...job, id })
+    try {
+      worker.postMessage({ ...job, id })
+    }
+    catch (error) {
+      this.failAll(error)
+    }
   }
 
   handleMessage(worker, { id, packed, error }) {
+    const received = performance.now()
     this.idleWorkers.push(worker)
     const onDone = this.callbacks.get(id)
     this.callbacks.delete(id)
-    onDone?.(error ? null : packed, error)
+    onDone?.(error ? null : packed, error, received)
   }
 
   failAll(error) {
+    this.failure = error
     const callbacks = [...this.callbacks.values()]
     this.callbacks.clear()
     for (const onDone of callbacks) {

@@ -58,8 +58,10 @@ export default class TerrainGenerator {
       biomeCells,
     )
     const surfaceCells = this.surfaceClassifier.classify(heightField)
-    this.volcanoSurfaceFeatureGenerator.apply(biomeCells, surfaceCells)
-    this.desertSurfaceFeatureGenerator.apply(biomeCells, surfaceCells)
+    if (!this.config.biomeId || this.config.biomeId === 'volcano')
+      this.volcanoSurfaceFeatureGenerator.apply(biomeCells, surfaceCells, sampleOrigin)
+    if (!this.config.biomeId || this.config.biomeId === 'desert')
+      this.desertSurfaceFeatureGenerator.apply(biomeCells, surfaceCells)
 
     return new TerrainMap({
       heightField,

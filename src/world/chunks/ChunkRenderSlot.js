@@ -14,6 +14,7 @@ export default class ChunkRenderSlot {
     terrainRenderer,
     heightfieldAO,
     prefabPlacer = null,
+    prefabPool = null,
     waterRenderer = null,
     lavaRenderer = null,
   }) {
@@ -23,6 +24,7 @@ export default class ChunkRenderSlot {
     this.terrainRenderer = terrainRenderer
     this.heightfieldAO = heightfieldAO
     this.prefabPlacer = prefabPlacer
+    this.prefabPool = prefabPool
     this.waterRenderer = waterRenderer
     this.lavaRenderer = lavaRenderer
     this.coord = null
@@ -64,6 +66,10 @@ export default class ChunkRenderSlot {
 
   hide() {
     this.group.visible = false
+    if (this.poolIndex != null) {
+      this.prefabPool?.setSlot(this.poolIndex, null)
+      this.poolIndex = null
+    }
   }
 
   beginPreparation(direction, settings) {
@@ -122,6 +128,7 @@ export default class ChunkRenderSlot {
       chunkSize: this.chunkSize,
       cellSize: this.cellSize,
       initiallyVisible,
+      state: this.prefabPool?.states[this.poolIndex],
     })
     this.columnTransition.start(target, direction, settings)
     this.columnTransition.capture(this.terrainRenderer.group)
@@ -166,6 +173,8 @@ export default class ChunkRenderSlot {
     terrainMap,
     placements,
     aoValues = null,
+    poolIndex,
+    prefabs,
     colorResolver,
     debugSpacing = 0,
   }) {
@@ -178,6 +187,13 @@ export default class ChunkRenderSlot {
     this.prefabBuildMs = 0
     this.setPrefabsVisible(false)
     this.debugSpacing = debugSpacing
+    this.poolIndex = poolIndex
+    if (this.prefabPool) {
+      const start = performance.now()
+      this.prefabPool.setSlot(poolIndex, prefabs)
+      this.prefabBuildMs = performance.now() - start
+      this.prefabsBuiltForKey = this.key
+    }
 
     this.updateWorldPosition(debugSpacing)
 
@@ -235,6 +251,8 @@ export default class ChunkRenderSlot {
       debugSpacing,
     )
     this.group.position.set(position.x, 0, position.z)
+    if (this.prefabPool && this.poolIndex != null)
+      this.prefabPool.origins[this.poolIndex].set(position.x, position.z, this.origin.x, this.origin.z)
   }
 
   updateInstanceColors() {

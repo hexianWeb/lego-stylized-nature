@@ -1,5 +1,7 @@
 import { biomePrefabs } from '../../assets/manifests/biomePrefabs.js'
 import { prefabBuilders } from './builders/index.js'
+import { levelVariants } from './levelPrototypes.js'
+import { bakePrototype } from './bakePrototype.js'
 
 // Loaded assets belong to Resources; this registry owns only the builder output.
 export default class PrefabRegistry {
@@ -17,6 +19,24 @@ export default class PrefabRegistry {
       return null
     }
     return { id: prefabId, entry }
+  }
+
+  bakeLevel(biome) {
+    const prototypes = new Map()
+    for (const { rule, entry, key, index } of levelVariants(biome)) {
+      if (prototypes.has(key)) continue
+      const scene = this.getVariantAsset(rule.id, index)?.scene
+      if (!scene) continue
+      let printMap
+      if (rule.id === 'skull') scene.traverse(child => { printMap ??= child.material?.map })
+      const geometry = bakePrototype(scene, entry, biome, false, Boolean(printMap))
+      if (geometry) prototypes.set(key, { geometry, entry, printMap })
+      if (rule.id === 'volcanoRock') {
+        const crystals = bakePrototype(scene, entry, biome, true)
+        if (crystals) prototypes.set('crystals', { geometry: crystals, entry, transparent: true })
+      }
+    }
+    return prototypes
   }
 
   getVariantAsset(prefabId, variantIndex) {

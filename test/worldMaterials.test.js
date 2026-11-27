@@ -1,13 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three/webgpu'
+import { worldConfig } from '../src/world/WorldConfig.js'
 import WorldMaterials from '../src/world/WorldMaterials.js'
 import TerrainBrickRenderer from '../src/world/bricks/TerrainBrickRenderer.js'
 import WaterBrickRenderer from '../src/world/bricks/WaterBrickRenderer.js'
 import LavaBrickRenderer from '../src/world/bricks/LavaBrickRenderer.js'
-import PrefabPlacer from '../src/world/prefabs/PrefabPlacer.js'
 
 const config = { terrain: { width: 1, depth: 1, cellSize: 1, layerHeight: 1, waterLevel: 0 }, water: {} }
+
+test('world defaults soften terrain and water highlights independently of lava', () => {
+  const materials = new WorldMaterials({ config: worldConfig })
+  const volcanoMaterials = new WorldMaterials({ config: { ...worldConfig, biomeId: 'volcano' } })
+  const surfaceKeys = ['roughness', 'clearcoat', 'clearcoatRoughness']
+
+  assert.deepEqual(surfaceKeys.map(key => materials.legoMaterial[key]), [0.44, 0.16, 0.33])
+  assert.deepEqual(surfaceKeys.map(key => materials.waterMaterial[key]), [0.39, 0.16, 0.33])
+  assert.deepEqual(surfaceKeys.map(key => volcanoMaterials.lavaMaterial[key]), [0.3, 0.45, 0.2])
+
+  materials.dispose()
+  volcanoMaterials.dispose()
+})
 
 test('slot renderers borrow shared materials that survive individual slot disposal', () => {
   const materials = new WorldMaterials({ config })
@@ -46,18 +59,11 @@ test('prefab caches belong to one World and are retained when a placer is cleare
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(), source)
   leaf.name = 'leaf'
   sourceScene.add(leaf)
-  const createPlacer = () => new PrefabPlacer({ config, materials, prefabRegistry: {}, biomeRegistry: { get: () => null } })
-  const first = createPlacer()
-  const second = createPlacer()
-  const transforms = [{ position: [0, 0, 0], rotationY: 0 }]
-  for (const placer of [first, second]) {
-    placer.group.add(placer.buildVariantInstances(sourceScene, transforms, { category: 'tree' }, null, 'tree', 'forest'))
-  }
-  const treeMaterial = first.group.children[0].children[0].material
+  const treeMaterial = materials.resolveTreeMaterial(leaf, 'forest')
   const tint = { color: '#ff0000', strength: 0.5 }
   const tinted = materials.resolvePrefabMaterial(source, tint)
   const colored = materials.resolveInstanceColorMaterial(source)
-  assert.equal(treeMaterial, second.group.children[0].children[0].material)
+  assert.equal(treeMaterial, materials.resolveTreeMaterial(leaf, 'forest'))
   assert.equal(tinted, materials.resolvePrefabMaterial(source, tint))
   assert.equal(colored, materials.resolveInstanceColorMaterial(source))
   assert.notEqual(tinted, otherWorldMaterials.resolvePrefabMaterial(source, tint))
@@ -71,10 +77,8 @@ test('prefab caches belong to one World and are retained when a placer is cleare
   source.addEventListener('dispose', () => sourceDisposed++)
   texture.addEventListener('dispose', () => textureDisposed++)
 
-  first.dispose()
   assert.equal(derivedDisposed, 0)
   assert.equal(materials.resolveTreeMaterial(leaf, 'forest'), treeMaterial)
-  second.dispose()
   materials.dispose()
   materials.dispose()
   assert.equal(derivedDisposed, 3)

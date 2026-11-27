@@ -15,16 +15,16 @@ const WAYPOINTS = [
 export function readForestTrial(search) {
   const params = new URLSearchParams(search)
   const mode = params.get('trial')
-  return mode === 'forest' || mode === 'mixed'
+  return mode === 'forest'
     ? { mode, benchmark: params.get('benchmark') === '1' }
     : null
 }
 
-export function getForestTrialConfig(config, mode) {
+export function getForestTrialConfig(config) {
   return {
     ...config,
     seed: 20260608,
-    biomes: { ...config.biomes, previewBiome: mode === 'forest' ? 'autumnForest' : '' },
+    biomes: { ...config.biomes, previewBiome: 'autumnForest' },
   }
 }
 
@@ -43,7 +43,7 @@ export default class ForestTrial {
     this.pose = null
     this.mode = options.mode
     const mount = world.experience.ui?.root
-    const title = options.mode === 'forest' ? '秋林湖岸试飞' : '混合生态对照'
+    const title = '秋林湖岸试飞'
     if (mount) this.hud = new ForestTrialHUD({ mount, title })
 
     if (options.benchmark) {

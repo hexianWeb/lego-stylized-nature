@@ -184,6 +184,7 @@ test('terrain blends floating heights before adding water level, flooring and cl
 
 test('biome boundaries blend smoothly without introducing height cliffs', () => {
   const config = structuredClone(worldConfig)
+  delete config.biomeId
   config.seed = 42
   config.biomes.jitter = 0
   config.biomes.warp.amplitude = 0
@@ -209,6 +210,7 @@ test('biome boundaries blend smoothly without introducing height cliffs', () => 
 
 test('all biome shapers remain continuous across boundaries with their seeded noise', () => {
   const config = structuredClone(worldConfig)
+  delete config.biomeId
   config.biomes.jitter = 0
   config.biomes.warp.amplitude = 0
   config.biomes.originBiome = null

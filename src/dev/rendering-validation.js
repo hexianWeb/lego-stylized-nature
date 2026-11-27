@@ -1,8 +1,6 @@
-import * as THREE from 'three/webgpu'
 import { bootstrap } from '../app/bootstrap.js'
 import Experience from '../app/Experience.js'
 import sources from '../assets/sources.js'
-import World from '../world/world.js'
 import { worldConfig } from '../world/WorldConfig.js'
 
 // Opt-in real WebGPU checks. This page is absent from the production entry.
@@ -20,35 +18,6 @@ function record(result) {
 function assert(condition, message) {
   if (!condition)
     throw new Error(message)
-}
-function validateMatrixCapacity(e) {
-  const mesh = new THREE.InstancedMesh(e.world.brickGeometry, e.world.materials.waterMaterial, 900)
-  mesh.frustumCulled = false
-  mesh.count = 1
-  const objects = e.renderer.instance._objects
-  const create = objects.createRenderObject
-  let compiled
-  objects.createRenderObject = function (...args) {
-    const renderObject = create.apply(this, args)
-    if (renderObject.object === mesh)
-      compiled = renderObject
-    return renderObject
-  }
-  e.scene.add(mesh)
-  try {
-    e.renderer.render()
-    assert(compiled, 'Matrix probe did not render')
-    assert(/array<\s*mat4x4<f32>\s*,\s*900\s*>/.test(compiled.getNodeBuilderState().vertexShader), 'Matrix shader array follows the first draw count instead of the pool capacity')
-    mesh.count = 800
-    e.renderer.render()
-    assert(mesh.count === 800, 'Shader preparation changed the draw count')
-    record({ name: 'instanced-matrix-capacity', firstDrawCount: 1, nextDrawCount: 800, compiledCapacity: 900 })
-  }
-  finally {
-    objects.createRenderObject = create
-    e.scene.remove(mesh)
-    mesh.dispose()
-  }
 }
 async function frames(e, count = 24) {
   await new Promise((resolve, reject) => {
@@ -91,33 +60,17 @@ document.querySelector('#run').addEventListener('click', async () => {
     const e = new Experience(canvas)
     try {
       await e.init()
-      e.world.playerAircraft.setPaused(true)
-      validateMatrixCapacity(e)
-      const cameraPosition = e.worldCamera.instance.position.clone()
-      const cameraTarget = e.worldCamera.target.clone()
       const memories = []
-      const snapshots = []
-      const retiredWorlds = []
-      for (let cycle = 0; cycle < 5; cycle++) {
+      for (const id of ['forest', 'desert', 'forest', 'desert', 'forest']) {
+        await e.switchBiome(id)
+        e.world.playerAircraft.setPaused(true)
         await frames(e, 120)
-        memories.push({ ...e.renderer.instance.info.memory })
-        snapshots.push({ position: e.world.playerAircraft.state.position.toArray(), camera: e.worldCamera.instance.position.toArray(), target: e.worldCamera.target.toArray(), chunkCenter: e.world.terrainChunkManager.centerCoord, slots: e.world.terrainChunkManager.slots.map(s => ({ coord: s.coord, terrainCapacity: s.terrainRenderer.mesh?.instanceMatrix.count, terrainCount: s.terrainRenderer.mesh?.count, water: s.waterRenderer.instanceCount })) })
-        e.world.dispose()
-        retiredWorlds.push({ ...e.renderer.instance.info.memory })
-        if (cycle < 4) {
-          e.worldCamera.instance.position.copy(cameraPosition)
-          e.worldCamera.lookAt(cameraTarget)
-          e.world = new World(e)
-          e.world.build()
-          e.world.playerAircraft.setPaused(true)
-          await e.world.warmupPrefabPipelines(e.renderer.instance, e.worldCamera.instance, () => e.renderer.render())
-        }
+        await e.renderer.instance.backend.device.queue.onSubmittedWorkDone()
+        memories.push({ id, ...e.renderer.instance.info.memory })
       }
-      record({ name: 'five-world-cycles', memories, snapshots, retiredWorlds })
-      assert(retiredWorlds.every(m => m.geometries === retiredWorlds[0].geometries && m.textures === retiredWorlds[0].textures
-        && m.renderTargets === retiredWorlds[0].renderTargets && m.attributes === retiredWorlds[0].attributes
-        && m.attributesSize === retiredWorlds[0].attributesSize && m.uniformBuffers === retiredWorlds[0].uniformBuffers
-        && m.programs === retiredWorlds[0].programs), 'Retired World retains GPU resources')
+      record({ name: 'five-world-cycles', memories })
+      for (const key of ['geometries', 'textures', 'renderTargets', 'programs', 'uniformBuffers', 'total'])
+        assert(memories[2][key] === memories[4][key], `Repeated forest visit changed ${key}`)
       await disposeAndRecord(e, 'default-experience-disposal')
     }
     finally { e.dispose() }

@@ -85,20 +85,8 @@ test('presentation primes the first flight direction and releases controls after
     assert.equal(value, manager)
     calls.push('window')
   }
-  let finishPreparation
-  experience.renderer.prepareVisiblePrefabs = ({ waitForGPU }) => new Promise((resolve) => {
-    assert.equal(waitForGPU, true)
-    calls.push('prepare')
-    finishPreparation = resolve
-  })
-  experience.renderer.beginInteractivePreparation = () => calls.push('interactive')
-
-  const presenting = experience.present()
-  await Promise.resolve()
-  assert.deepEqual(calls, [['pause', true], ['prime', 4, -1], 'window', 'prepare'])
-  finishPreparation()
-  await presenting
-  assert.deepEqual(calls.slice(4), ['reveal', 'interactive', 'ready'])
+  await experience.present()
+  assert.deepEqual(calls, [['pause', true], ['prime', 4, -1], 'window', 'reveal', 'ready'])
 })
 
 test('failed renderer initialization cleans consumers without retrying the renderer', async () => {
@@ -139,12 +127,15 @@ test('World disposed during asynchronous warmup releases the late result', async
     getVariantAsset: () => ({ scene: source })
   }
   let finishCompile
-  let meshDisposals = 0
+  const geometry = new THREE.InstancedBufferGeometry()
+  geometry.instanceCount = 0
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+  const group = new THREE.Group().add(mesh)
+  world.prefabPool = { group, dispose() { geometry.dispose(); mesh.material.dispose() } }
   const renderer = {
     compileAsync(compileScene) {
-      compileScene.getObjectByName('PrefabPipelineWarmup').traverse(mesh => {
-        if (mesh.isInstancedMesh) mesh.addEventListener('dispose', () => meshDisposals++)
-      })
+      assert.equal(compileScene, scene)
+      assert.equal(mesh.geometry.instanceCount, 1)
       return new Promise(resolve => { finishCompile = resolve })
     }
   }
@@ -152,8 +143,8 @@ test('World disposed during asynchronous warmup releases the late result', async
   world.dispose()
   finishCompile()
   await pending
-  assert.equal(meshDisposals, 1)
-  assert.equal(world.prefabWarmup, null)
+  assert.equal(mesh.geometry.instanceCount, 0)
+  assert.equal(world.prefabPool, null)
   assert.equal(scene.children.length, 0)
 })
 
