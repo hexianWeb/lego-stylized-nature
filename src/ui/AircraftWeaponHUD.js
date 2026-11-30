@@ -1,9 +1,11 @@
 import { Vector3 } from 'three/webgpu'
 import { MISSILE_ROLL_WINDOW } from '../world/player/aircraftIncomingMissile.js'
 
-const cannonIcon = `<svg viewBox="0 0 32 26" aria-hidden="true" focusable="false">
-  <path fill="currentColor" d="M2 23c1-3.4 3.6-6.8 6.4-8.7l5.8 7.4C10.3 23.7 5.8 24.4 2 23Zm8-10 9.8-7.6 6.2 8-9.8 7.5L10 13Zm11.6-9L25 1.7l6.2 8-3.3 2.3-6.3-8Z"/>
-  <path fill="currentColor" d="m5.1 23.1 4.8-5.2 1.1 1.4L5.1 23.1Z" opacity=".7"/>
+const cannonRound = '<path fill="currentColor" d="M-4.5 0v-12C-4.5-20 0-27 0-27s4.5 7 4.5 15V0Zm-.5 4h3l-1 19Zm6 0h2.4l-1 14Z"/>'
+const cannonIcon = `<svg viewBox="0 0 68 59" aria-hidden="true" focusable="false">
+  <g transform="translate(19 22) rotate(42)">${cannonRound}</g>
+  <g transform="translate(29 35) rotate(42)">${cannonRound}</g>
+  <g transform="translate(43 46) rotate(42)">${cannonRound}</g>
 </svg>`
 
 const missileIcon = `<svg viewBox="0 0 32 26" aria-hidden="true" focusable="false">
@@ -12,6 +14,10 @@ const missileIcon = `<svg viewBox="0 0 32 26" aria-hidden="true" focusable="fals
 
 const warningIcon = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
   <path d="M12 2.8 22 20.2H2L12 2.8Zm0 6v4.4m0 2.9v.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`
+
+const hullIcon = `<svg class="weapon-hull-icon" viewBox="0 0 28 22" aria-hidden="true">
+  <path fill="currentColor" d="m14 1 13 5-2 5-11 6-11-6L1 6Zm0 18 10-5-1 3-9 5-9-5-1-3Z"/>
 </svg>`
 
 const lockCorner = `
@@ -30,17 +36,26 @@ const lockMarker = `<svg class="weapon-lock-graphic" viewBox="0 0 100 100" aria-
 export const aircraftWeaponMarkup = `
   <div class="weapon-hud flight-panel hud-part" data-weapon-hud hidden>
     <div class="weapon-hit-flash" data-player-hit-flash aria-hidden="true" hidden></div>
-    <div class="weapon-enemies" data-enemy-sights aria-hidden="true">
-      <div class="weapon-enemy-edges" data-enemy-edges></div>
+    <div class="weapon-viewport" aria-hidden="true">
+      <div class="weapon-enemies" data-enemy-sights>
+        <div class="weapon-enemy-edges" data-enemy-edges></div>
+      </div>
+      <i class="weapon-aim" data-weapon-aim hidden></i>
+      <div class="weapon-target" data-weapon-target hidden>
+        <div class="weapon-lock-art">${lockMarker}<i class="weapon-lock-meter"></i></div>
+      </div>
     </div>
     <div class="weapon-alert">
       <div class="weapon-warning weapon-incoming" data-incoming-missile aria-hidden="true" hidden>
-        <i class="weapon-incoming-arrow"></i>
-        <span data-incoming-bearing></span><span class="weapon-incoming-eta"></span>
-        <span class="weapon-incoming-action"></span><kbd>R</kbd>
+        <strong class="weapon-incoming-title">${warningIcon}导弹逼近</strong>
+        <span class="weapon-incoming-details">
+          <i class="weapon-incoming-arrow"></i>
+          <span data-incoming-bearing></span><span class="weapon-incoming-eta"></span>
+          <span class="weapon-incoming-action"></span><kbd>R</kbd>
+        </span>
       </div>
       <div class="weapon-warning weapon-counter" data-counter-prompt aria-hidden="true" hidden>
-        <kbd>右键</kbd><strong>三连反击</strong><span data-counter-bearing></span>
+        <kbd>右键</kbd><span class="touch-only">导弹</span><strong>三连反击</strong><span data-counter-bearing></span>
       </div>
       <span class="weapon-action-announcement" role="alert" aria-atomic="true"></span>
       <div class="weapon-warning" data-player-damage role="status" hidden>
@@ -55,20 +70,19 @@ export const aircraftWeaponMarkup = `
       </div>
       <div class="weapon-hull" data-player-hull role="status" hidden>
         <span class="weapon-hull-value"></span>
-        <span aria-hidden="true">机体</span><span class="weapon-hull-cells" aria-hidden="true"></span>
+        <span class="weapon-hull-label" aria-hidden="true">机体</span>${hullIcon}
+        <span class="weapon-hull-cells" aria-hidden="true"></span>
       </div>
       <div class="weapon-readout">
         <span class="weapon-ammo weapon-ammo-cannon">
-          ${cannonIcon}<span>机炮</span><b data-cannon-ammo></b>
+          ${cannonIcon}<span>机炮</span><b id="cannon-ammo" data-cannon-ammo></b>
+          <button class="weapon-touch-hit" type="button" data-touch-cannon aria-label="按住连射机炮" aria-describedby="cannon-ammo" disabled></button>
         </span>
         <span class="weapon-ammo weapon-ammo-missile">
-          ${missileIcon}<span>导弹</span><b data-missile-ammo></b><kbd aria-label="快捷键 M">M</kbd>
+          ${missileIcon}<span>导弹</span><b id="missile-ammo" data-missile-ammo></b><kbd aria-label="快捷键 M">M</kbd>
+          <button class="weapon-touch-hit" type="button" data-touch-missile aria-label="发射导弹" aria-describedby="missile-ammo" disabled></button>
         </span>
       </div>
-    </div>
-    <i class="weapon-aim" data-weapon-aim aria-hidden="true" hidden></i>
-    <div class="weapon-target" data-weapon-target aria-hidden="true" hidden>
-      <div class="weapon-lock-art">${lockMarker}<i class="weapon-lock-meter"></i></div>
     </div>
   </div>`
 
@@ -118,6 +132,7 @@ export default class AircraftWeaponHUD {
   constructor(root, sizes) {
     this.root = root.querySelector('[data-weapon-hud]')
     this.sizes = sizes
+    this.viewport = this.root.querySelector('.weapon-viewport')
     this.cannon = this.root.querySelector('[data-cannon-ammo]')
     this.missile = this.root.querySelector('[data-missile-ammo]')
     this.hull = this.root.querySelector('[data-player-hull]')
@@ -150,6 +165,10 @@ export default class AircraftWeaponHUD {
 
   hide() {
     this.root.hidden = true
+  }
+
+  setSuspended(suspended) {
+    this.root.toggleAttribute('data-suspended', suspended)
   }
 
   placeMarker(element, point, camera) {
@@ -255,7 +274,7 @@ export default class AircraftWeaponHUD {
     }
   }
 
-  updateActionPrompt(threat, counterTarget, playerState) {
+  updateActionPrompt(threat, counterTarget, playerState, touch = false) {
     this.incoming.hidden = !threat
     this.counter.hidden = !counterTarget || Boolean(threat)
     if (!threat) {
@@ -264,7 +283,8 @@ export default class AircraftWeaponHUD {
         const point = counterTarget.position
         const direction = enemyBearing(point.x - position.x, point.y - position.y, point.z - position.z, yaw)
         setText(this.counterBearing, `目标${direction}`)
-        setText(this.actionAnnouncement, `成功甩脱来弹，按右键三连反击，目标在${direction}`)
+        const instruction = touch ? '点击导弹' : '按右键'
+        setText(this.actionAnnouncement, `成功甩脱来弹，${instruction}三连反击，目标在${direction}`)
       }
       else setText(this.actionAnnouncement, '')
       return
@@ -272,31 +292,35 @@ export default class AircraftWeaponHUD {
     const direction = bearingName(threat.bearing)
     const seconds = threat.timeToImpact
     const urgent = seconds <= MISSILE_ROLL_WINDOW
-    const action = urgent ? '现在翻滚' : '准备翻滚'
+    const action = touch ? (urgent ? '立即闪避' : '准备闪避') : (urgent ? '现在翻滚' : '准备翻滚')
     this.incoming.toggleAttribute('data-urgent', urgent)
     this.incoming.style.setProperty('--incoming-bearing', `${threat.bearing}rad`)
     setText(this.incomingBearing, `${direction}来弹`)
     setText(this.incomingETA, Number.isFinite(seconds) ? `${(Math.ceil(Math.max(0, seconds) * 10) / 10).toFixed(1)} 秒` : '')
     setText(this.incomingAction, action)
     // Announce bearing or timing changes without reading the ticking countdown.
-    setText(this.actionAnnouncement, `导弹来自${direction}，${urgent ? '现在按 R 翻滚' : '准备按 R 翻滚'}`)
+    const instruction = touch ? action : (urgent ? '现在按 R 翻滚' : '准备按 R 翻滚')
+    setText(this.actionAnnouncement, `导弹来自${direction}，${instruction}`)
   }
 
-  update(player, world, camera) {
+  update(player, world, camera, touch = false) {
     const weapons = world.aircraftWeapons
     const combat = world.aircraftCombatStatus
     const feedback = world.aircraftWeaponFeedback
     const defeated = Boolean(combat?.defeated)
-    if (!player?.enabled || (player.paused && !defeated) || !weapons || !camera) {
+    if (!player?.enabled || !weapons || !camera) {
       this.hide()
       return
     }
+    const suspended = player.paused && !defeated
     this.root.hidden = false
+    this.setSuspended(suspended)
     setText(this.cannon, weapons.gunReload > 0 ? '装填中' : `${weapons.rounds}/${weapons.roundsMax}`)
     setText(this.missile, weapons.missileReload > 0 ? '装填中' : `${weapons.missilesLeft}/${weapons.missilesMax}`)
     this.cannon.parentElement.toggleAttribute('data-reloading', weapons.gunReload > 0)
     this.missile.parentElement.toggleAttribute('data-reloading', weapons.missileReload > 0)
     this.updateHull(combat)
+    if (suspended) return
     const hitFlash = combat?.hitFlash ?? 0
     this.hitFlash.hidden = hitFlash <= 0
     if (hitFlash > 0) this.hitFlash.style.opacity = String(hitFlash)
@@ -304,7 +328,8 @@ export default class AircraftWeaponHUD {
     const targets = world.aircraftWeaponTargets ?? []
     const counterTarget = !defeated && !incoming && combat?.counterReady &&
       combat.counterTarget?.health > 0 && targets.includes(combat.counterTarget) ? combat.counterTarget : null
-    this.updateActionPrompt(incoming, counterTarget, player.state)
+    this.updateActionPrompt(incoming, counterTarget, player.state, touch)
+    this.missile.parentElement.toggleAttribute('data-counter-ready', Boolean(counterTarget))
     const damage = defeated ? '机体受损' : hitFlash > 0 ? '被击中' : combat?.pursuers > 0 ? '敌机正在追击' : ''
     this.warning.hidden = !damage || Boolean(incoming || counterTarget)
     if (damage) setText(this.damage, damage)
@@ -314,7 +339,7 @@ export default class AircraftWeaponHUD {
     const tracking = !defeated && Boolean(target)
     const locked = tracking && weapons.locked
     this.status.hidden = !tracking
-    if (tracking) setText(this.status, locked ? '已锁定 · 右键 / M' : '锁定中')
+    if (tracking) setText(this.status, locked ? (touch ? '已锁定 · 点击导弹' : '已锁定 · 右键 / M') : '锁定中')
     this.root.classList.toggle('is-locked', locked)
     this.feedback.hidden = !(feedback?.time > 0 && feedback.text)
     if (!this.feedback.hidden) setText(this.feedback, feedback.text)
@@ -326,6 +351,8 @@ export default class AircraftWeaponHUD {
       this.aim.hidden = this.target.hidden = true
       return
     }
+    const viewportHeight = `${this.sizes.height}px`
+    if (this.viewport.style.height !== viewportHeight) this.viewport.style.height = viewportHeight
     camera.updateWorldMatrix(true, false)
     // Scale the overhead sight with the camera's framing so it stays near the aircraft.
     const aimDistance = player.view === 'top' ? (camera.userData.focusDistance ?? 12) * 0.105 : 24

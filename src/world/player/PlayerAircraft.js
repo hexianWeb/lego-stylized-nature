@@ -16,7 +16,8 @@ export default class PlayerAircraft {
     this.sampleSurface = options.sampleSurface
     this.spawn = options.spawn
     this.cameraFollow = { enabled: config.cameraFollow?.enabled !== false }
-    this.initialView = FLIGHT_VIEWS.includes(config.view) ? config.view : 'top'
+    const view = options.view ?? config.view
+    this.initialView = FLIGHT_VIEWS.includes(view) ? view : 'top'
     this.view = this.initialView
     this.invertY = config.invertY !== false
     this.turbulence = normalizeVisualAttitudeConfig(config.visualAttitude).turbulence

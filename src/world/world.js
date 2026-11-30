@@ -179,6 +179,7 @@ export default class World {
         sampleSurface: (x, z) => this.sampleSurface(x, z),
         spawn: this.forestTrialOptions ? forestTrialSpawn : null,
         weaponsEnabled: !this.forestTrialOptions,
+        view: this.forestTrialOptions ? undefined : this.experience.ui?.preferredFlightView,
       })
       this.addSystem(this.playerAircraft)
       if (this.forestTrialOptions && this.playerAircraft.enabled) {

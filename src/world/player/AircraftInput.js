@@ -63,25 +63,45 @@ export default class AircraftInput {
   request(action) {
     if (action === 'view') this.changeView = true
     else if (['roll', 'backLoop', 'frontLoop'].includes(action)) this.stunt = action
+    else if (this.weaponsEnabled && action === 'missile') this.missile = true
+    else if (this.weaponsEnabled && action === 'cannon') this.touchCannonPressed = true
+  }
+
+  setTouchAxes(turn, vertical) {
+    this.touchTurn = turn
+    this.touchVertical = vertical
+  }
+
+  setTouchCannon(held, { cancelled = false } = {}) {
+    if (!this.weaponsEnabled) return
+    this.touchCannon = held
+    if (held || cancelled) this.touchCannonPressed = held
+  }
+
+  clearTouch() {
+    this.setTouchAxes(0, 0)
+    this.touchCannon = this.touchCannonPressed = false
   }
 
   getKeys() { return { ...this.keys } }
 
   consume(invertY = true) {
     const k = this.keys
-    const turn = Number(k.KeyD || k.ArrowRight) - Number(k.KeyA || k.ArrowLeft)
-    const vertical = Number(k.KeyW || k.ArrowUp) - Number(k.KeyS || k.ArrowDown)
+    const keyboardTurn = Number(k.KeyD || k.ArrowRight) - Number(k.KeyA || k.ArrowLeft)
+    const keyboardVertical = Number(k.KeyW || k.ArrowUp) - Number(k.KeyS || k.ArrowDown)
+    const vertical = keyboardVertical || this.touchVertical
     const command = {
-      turn,
+      turn: keyboardTurn || this.touchTurn,
       climb: vertical === 0 ? 0 : invertY ? -vertical : vertical,
       boost: k.ShiftLeft || k.ShiftRight,
       stunt: this.stunt, view: this.changeView,
     }
-    if (this.cannon || this.cannonPressed) command.cannon = true
+    if (this.cannon || this.cannonPressed || this.touchCannon || this.touchCannonPressed) command.cannon = true
     if (this.missile) command.missile = true
     this.stunt = null
     this.changeView = false
     this.cannonPressed = false
+    this.touchCannonPressed = false
     this.missile = false
     return command
   }
@@ -93,6 +113,7 @@ export default class AircraftInput {
     this.cannon = false
     this.cannonPressed = false
     this.missile = false
+    this.clearTouch()
   }
 
   dispose() {

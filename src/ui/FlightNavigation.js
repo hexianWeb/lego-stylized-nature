@@ -20,6 +20,9 @@ export const flightNavigationMarkup = `
       <i class="flight-map-tick" data-edge="south" aria-hidden="true"></i>
       <i class="flight-map-tick" data-edge="west" aria-hidden="true"></i>
     </div>
+    <svg class="flight-map-accents" viewBox="0 0 246 176" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M31 5H22L5 22v14M215 5h9l17 17v14M31 171h-9L5 154v-14m210 31h9l17-17v-14" fill="none" stroke="currentColor" stroke-width="3"/>
+    </svg>
     <button type="button" class="flight-map-toggle" data-action="map" aria-expanded="false" aria-label="放大小地图" title="放大小地图" disabled>
       <span class="flight-map-close" aria-hidden="true">×</span>
     </button>

@@ -25,8 +25,9 @@ export function getCockpitTelemetry(state, cellSize, camera) {
 }
 
 export default class FlightDeck {
-  constructor(root) {
+  constructor(root, sizes) {
     this.root = root
+    this.sizes = sizes
     this.canvas = root.querySelector('.cockpit-overlay')
     this.status = root.querySelector('[data-flight-status]')
     this.alt = root.querySelector('[data-alt]')
@@ -53,7 +54,12 @@ export default class FlightDeck {
       this.root.classList.toggle('has-cockpit-overlay', visible)
       if (visible) this.cockpit.reset()
     }
-    if (visible) this.cockpit.render(delta, getCockpitTelemetry(player.state, cellSize, camera.instance))
+    const entryComplete = visible && this.cockpit.render(delta, getCockpitTelemetry(player.state, cellSize, camera.instance))
+    const useCockpitViewport = entryComplete && player.view === 'cockpit'
+    if (useCockpitViewport !== this.root.classList.contains('has-cockpit-viewport')) {
+      this.root.classList.toggle('has-cockpit-viewport', useCockpitViewport)
+      this.sizes.measure()
+    }
   }
 
   update(player, cellSize) {
@@ -71,6 +77,7 @@ export default class FlightDeck {
   dispose() {
     this.disposed = true
     this.cockpit = null
+    this.root.classList.remove('has-cockpit-overlay', 'has-cockpit-viewport')
     this.canvas.remove()
   }
 }

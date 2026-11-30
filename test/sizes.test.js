@@ -121,3 +121,22 @@ test('disposing Sizes removes resize sources and cancels pending work', () => {
   assert.equal(viewport.frames.size, 0)
   assert.equal(sizes.height, 780)
 })
+
+test('the render frame can measure CSS height changes before the observer reports them', (t) => {
+  const viewport = createViewport()
+  const sizes = new Sizes(viewport.canvas)
+  t.after(() => sizes.dispose())
+  const heights = []
+  sizes.onResize(() => heights.push(sizes.height))
+
+  viewport.canvas.clientHeight = 770
+  sizes.measure()
+  assert.deepEqual(heights, [770])
+
+  viewport.canvas.clientHeight = 750
+  viewport.notifyLayout()
+  assert.equal(viewport.frames.size, 1)
+  sizes.measure()
+  assert.equal(viewport.frames.size, 0)
+  assert.deepEqual(heights, [770, 750])
+})

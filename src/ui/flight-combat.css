@@ -9,6 +9,10 @@
     font-variant-numeric: tabular-nums;
 }
 
+.weapon-viewport { position: absolute; inset: 0 0 auto; height: 100%; overflow: hidden; }
+.explorer-ui:not(.is-touch) .weapon-hud[data-suspended],
+.weapon-hud[data-suspended] :is(.weapon-viewport, .weapon-hit-flash, .weapon-alert, .weapon-messages) { display: none; }
+
 .weapon-hit-flash {
     position: absolute;
     inset: 0;
@@ -188,6 +192,7 @@
     clip-path: polygon(50% 0, 100% 49%, 64% 49%, 64% 100%, 36% 100%, 36% 49%, 0 49%);
     transform: rotate(var(--incoming-bearing));
 }
+.weapon-incoming-details { display: contents; }
 
 .weapon-incoming-eta {
     color: var(--hud-ink);

@@ -1,0 +1,416 @@
+.touch-only,
+.flight-stick,
+.flight-dodge,
+.flight-map-accents,
+.flight-readings svg,
+.weapon-touch-hit,
+.weapon-hull-icon,
+.weapon-incoming-title { display: none; }
+
+.is-touch {
+    --hud-ink: #fff6df;
+    --hud-fill: linear-gradient(155deg, #123643, #07232e 66%, #0b3442);
+    --touch-unit: clamp(.33px, min(.057vw, .127dvh), 1px);
+    --hud-edge: max(10px, calc(34 * var(--touch-unit)));
+    --hud-top: max(8px, calc(20 * var(--touch-unit)), calc(env(safe-area-inset-top) + 5px));
+    --hud-bottom: max(8px, calc(24 * var(--touch-unit)), calc(env(safe-area-inset-bottom) + 5px));
+    --touch-gap: max(6px, calc(17 * var(--touch-unit)));
+    --touch-pause-size: max(44px, calc(76 * var(--touch-unit)));
+    --touch-brand-width: max(124px, calc(356 * var(--touch-unit)));
+    --touch-brand-height: max(35px, calc(84 * var(--touch-unit)));
+    --touch-hull-gap: max(4px, calc(11 * var(--touch-unit)));
+    --touch-hull-height: max(18px, calc(46 * var(--touch-unit)));
+    --touch-map-width: max(80px, calc(246 * var(--touch-unit)));
+    --touch-map-height: calc(var(--touch-map-width) * 176 / 246);
+    --touch-tools-top: calc(max(var(--touch-map-height), var(--touch-pause-size)) + var(--touch-gap));
+    --touch-center-gutter: max(
+        var(--hud-left) + var(--touch-brand-width),
+        var(--hud-right) + var(--touch-map-width) + var(--touch-gap) + var(--touch-pause-size)
+    );
+    --touch-compass-height: max(23px, calc(57 * var(--touch-unit)));
+    --touch-compass-top: var(--hud-top);
+    --touch-alert-top: calc(var(--touch-compass-top) + var(--touch-compass-height) + max(9px, 24 * var(--touch-unit)));
+    --touch-readings-height: max(36px, calc(74 * var(--touch-unit)));
+    --touch-controls-bottom: var(--hud-bottom);
+    --touch-stick-size: max(94px, calc(292 * var(--touch-unit)));
+    --touch-gun-size: max(82px, calc(245 * var(--touch-unit)));
+    --touch-dodge-size: max(56px, calc(172 * var(--touch-unit)));
+    --touch-missile-size: max(50px, calc(146 * var(--touch-unit)));
+    --touch-gun-bottom: calc(var(--touch-controls-bottom) + 16 * var(--touch-unit));
+    --touch-dodge-bottom: calc(var(--touch-gun-bottom) + 8 * var(--touch-unit));
+    --touch-dodge-right: calc(var(--hud-right) + var(--touch-gun-size) + max(7px, 36 * var(--touch-unit)));
+    --touch-missile-bottom: calc(var(--touch-dodge-bottom) + var(--touch-dodge-size) + 4 * var(--touch-unit));
+    --touch-missile-right: calc(var(--touch-dodge-right) - 74 * var(--touch-unit));
+    --touch-end-trim: linear-gradient(90deg, #ff901d, #ffad42 9%, #6397a9 23%, #163943 50%, #6397a9 77%, #ffb344 91%, #ff7c10);
+}
+
+.is-touch .touch-only { display: revert; }
+.is-touch .keyboard-only { display: none; }
+
+/* Top edge: squadron, compass and live map. */
+.is-touch .brand {
+    --frame-cut: calc(24 * var(--touch-unit));
+    --frame-rim: max(1px, calc(3.5 * var(--touch-unit)));
+    --frame-shape: polygon(6% 0, calc(100% - var(--frame-cut)) 0, 100% 31%, 87% 100%, 2% 100%, 0 90%, 0 27%);
+    --frame-edge: linear-gradient(90deg, #254957, #7da8b7 82%, #ffba43 88%, #ff7c0a);
+    position: relative;
+    width: var(--touch-brand-width);
+    height: var(--touch-brand-height);
+    gap: max(6px, calc(24 * var(--touch-unit)));
+    padding: 0 max(6px, calc(13 * var(--touch-unit)));
+    background: transparent;
+    color: var(--hud-ink);
+    text-shadow: var(--hud-label-shadow);
+}
+.is-touch .brand-copy { padding: 0; border: 0; }
+.is-touch .brand h1 { font-size: max(13px, calc(36 * var(--touch-unit))); letter-spacing: .02em; }
+.is-touch .brand p { margin-top: max(2px, calc(4 * var(--touch-unit))); font-size: max(10px, calc(23 * var(--touch-unit))); }
+.is-touch .brand-status { display: none; }
+.is-touch .brick-mark {
+    --stud-size: max(7px, calc(20 * var(--touch-unit)));
+    width: max(26px, calc(69 * var(--touch-unit)));
+    height: max(26px, calc(69 * var(--touch-unit)));
+    grid-template-columns: repeat(2, var(--stud-size));
+    gap: max(3px, calc(9 * var(--touch-unit)));
+    padding-bottom: 1px;
+}
+.is-touch .brick-mark::before { background: linear-gradient(#ffd279, #8b400d); }
+.is-touch .brick-mark::after { inset: max(1px, calc(3 * var(--touch-unit))); }
+.is-touch .brick-mark i { width: var(--stud-size); }
+
+.is-touch .action-bar { position: relative; }
+.is-touch .action-tools { display: none; }
+.is-touch.has-cockpit-overlay { --touch-tools-top: calc(var(--touch-pause-size) + var(--touch-gap)); }
+.is-touch.is-paused:not(.is-cinema) .action-tools {
+    position: absolute;
+    top: var(--touch-tools-top);
+    right: 0;
+    display: flex;
+    gap: 6px;
+    padding: 5px;
+    background: #071d29df;
+    border: 1px solid #7695a5;
+    border-radius: 10px;
+    box-shadow: 0 3px 6px #0317218c;
+}
+.is-touch .action-tools [data-action='map'] { position: relative; inset: auto; }
+.is-touch .icon-button { width: 44px; height: 44px; }
+.is-touch .action-bar > .icon-button {
+    --frame-cut: max(9px, calc(15 * var(--touch-unit)));
+    --frame-edge: linear-gradient(143deg, #87afc0 8%, #315263 48%, #153340 76%, #ffa936 88%, #f3720b);
+    width: var(--touch-pause-size);
+    height: var(--touch-pause-size);
+}
+.is-touch .action-bar > .icon-button svg {
+    width: max(22px, calc(42 * var(--touch-unit)));
+    height: max(22px, calc(42 * var(--touch-unit)));
+}
+
+.is-touch .flight-compass {
+    top: var(--touch-compass-top);
+    width: min(calc(666 * var(--touch-unit)), calc(100% - 2 * (var(--touch-center-gutter) + var(--touch-gap))));
+}
+.is-touch .flight-compass-window {
+    --frame-cut: max(9px, calc(21 * var(--touch-unit)));
+    --frame-edge: var(--touch-end-trim);
+    height: var(--touch-compass-height);
+}
+.is-touch :is(.flight-compass-window, .location-card)::before,
+.is-touch :is(.flight-compass-window, .location-card)::after {
+    --frame-shape: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 50%);
+}
+.is-touch .flight-compass-caret {
+    width: max(13px, calc(34 * var(--touch-unit)));
+    height: max(13px, calc(33 * var(--touch-unit)));
+    transform: translate(-50%, -64%);
+}
+.is-touch .flight-compass-caret::after { inset: max(1px, calc(3 * var(--touch-unit))); }
+
+.is-touch .flight-map:not(.is-expanded) {
+    --frame-cut: max(7px, calc(20 * var(--touch-unit)));
+    --frame-edge: linear-gradient(140deg, #8ab3c2, #14313c 38%, #1b4250 73%, #8cb8c3);
+    top: var(--hud-top);
+    right: calc(var(--hud-right) + var(--touch-pause-size) + var(--touch-gap));
+    bottom: auto;
+    width: var(--touch-map-width);
+    height: var(--touch-map-height);
+    padding: calc(27 * var(--touch-unit)) calc(18 * var(--touch-unit)) calc(20 * var(--touch-unit));
+}
+.is-touch .flight-map:not(.is-expanded) .flight-map-header { display: none; }
+.is-touch .flight-map:not(.is-expanded) .flight-map-frame { height: 100%; aspect-ratio: auto; }
+.is-touch .flight-map:not(.is-expanded) .flight-map-tick {
+    width: max(2px, calc(6 * var(--touch-unit)));
+    height: max(6px, calc(18 * var(--touch-unit)));
+}
+.is-touch .flight-map:not(.is-expanded) .flight-map-accents {
+    position: absolute;
+    display: block;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: #ff9d2b;
+    pointer-events: none;
+}
+.is-touch .flight-map.is-expanded {
+    width: min(620px, calc(100% - var(--hud-left) - var(--hud-right)));
+}
+
+/* Bottom center: inline instruments between the two thumb zones. */
+.is-touch .location-card {
+    --frame-cut: max(12px, calc(26 * var(--touch-unit)));
+    --frame-rim: max(2px, calc(5 * var(--touch-unit)));
+    --frame-edge: var(--touch-end-trim);
+    left: 50%;
+    width: min(max(232px, 670 * var(--touch-unit)), calc(100% - 2 * (var(--touch-dodge-right) + var(--touch-dodge-size) + var(--touch-gap))));
+    height: var(--touch-readings-height);
+    padding: 0 max(9px, calc(24 * var(--touch-unit)));
+    transform: translateX(-50%);
+}
+.is-touch .flight-readings { height: 100%; grid-template-columns: 1.06fr 1fr; }
+.is-touch .flight-readings > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: max(4px, calc(9 * var(--touch-unit)));
+}
+.is-touch .flight-readings > div + div { align-self: center; border-color: #fff6df77; padding: 0; }
+.is-touch .flight-readings dt {
+    display: flex;
+    align-items: center;
+    gap: max(3px, calc(12 * var(--touch-unit)));
+    font-size: max(11px, calc(25 * var(--touch-unit)));
+    white-space: nowrap;
+}
+.is-touch .flight-readings svg { display: block; width: max(14px, calc(41 * var(--touch-unit))); height: auto; }
+.is-touch .flight-readings dd { margin: 0; }
+.is-touch .flight-readings strong { font-size: max(16px, calc(35 * var(--touch-unit))); letter-spacing: -.02em; }
+.is-touch .flight-readings dd span { font-size: max(9px, calc(20 * var(--touch-unit))); }
+.is-touch :is(.speed-track, .biome-reading) { display: none; }
+
+/* Reposition the combat readout so the touch targets share the live ammo values. */
+.is-touch .weapon-hud { --weapon-top: var(--touch-alert-top); }
+.is-touch .weapon-status { inset: 0; display: block; width: auto; max-width: none; transform: none; }
+.is-touch .weapon-readout { display: contents; }
+.is-touch .weapon-messages {
+    position: absolute;
+    bottom: calc(var(--hud-bottom) + var(--touch-readings-height) + var(--touch-gap));
+    left: 50%;
+    max-width: calc(100% - var(--hud-left) - var(--hud-right));
+    transform: translateX(-50%);
+}
+.is-touch .weapon-hull {
+    --frame-cut: calc(14 * var(--touch-unit));
+    --frame-edge: linear-gradient(140deg, #7aa5b7, #1b414d 56%, #83adba);
+    position: absolute;
+    top: calc(var(--hud-top) + var(--touch-brand-height) + var(--touch-hull-gap));
+    left: var(--hud-left);
+    width: calc(var(--touch-brand-width) - 20 * var(--touch-unit));
+    min-height: var(--touch-hull-height);
+    gap: max(5px, calc(13 * var(--touch-unit)));
+    padding: 0 max(8px, calc(22 * var(--touch-unit)));
+    clip-path: none;
+    background: transparent;
+}
+.is-touch .weapon-hull-label { display: none; }
+.is-touch .weapon-hull-icon { display: block; flex: none; width: max(13px, calc(38 * var(--touch-unit))); }
+.is-touch .weapon-hull-cells { flex: 1; gap: max(2px, calc(5 * var(--touch-unit))); }
+.is-touch .weapon-hull-cells i {
+    flex: 1;
+    height: max(6px, calc(19 * var(--touch-unit)));
+    border: 0;
+    border-radius: 0;
+    background: #31525e;
+    transform: skewX(-22deg);
+}
+.is-touch .weapon-hull-cells i[data-filled] {
+    background: linear-gradient(#8dfbff, #0ae7ef 42%, #0eabbc);
+    box-shadow: 0 0 4px #14edff66, inset 0 1px #ddffffaf;
+}
+
+.is-touch .weapon-ammo {
+    --ammo-corner: 29%;
+    --ammo-border: max(2px, calc(6 * var(--touch-unit)));
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: max(3px, calc(7 * var(--touch-unit)));
+    width: var(--touch-ammo-size);
+    height: var(--touch-ammo-size);
+    min-height: 0;
+    padding: 0;
+    color: var(--hud-ink);
+}
+.is-touch .weapon-ammo-cannon {
+    --touch-ammo-size: var(--touch-gun-size);
+    --ammo-border: max(3px, calc(9 * var(--touch-unit)));
+    --ammo-frame: linear-gradient(145deg, #ffe26d, #ff9a26 30%, #f46d05 75%, #ffcf52);
+    --weapon-fill: radial-gradient(ellipse at 50% 42%, #77391cb8 23%, #5b230add 76%, #ce5f10db);
+    right: var(--hud-right);
+    bottom: var(--touch-gun-bottom);
+}
+.is-touch .weapon-ammo-missile {
+    --touch-ammo-size: var(--touch-missile-size);
+    --ammo-frame: linear-gradient(148deg, #a8c8d3, #5e8095 34%, #456674 59%, #8aaec1);
+    --weapon-fill: linear-gradient(135deg, #1d4657, #05202d 50%, #0b2a37);
+    right: var(--touch-missile-right);
+    bottom: var(--touch-missile-bottom);
+}
+.is-touch .weapon-ammo > :is(span, kbd) { display: none; }
+.is-touch .weapon-ammo > svg { width: 60%; height: 48%; color: inherit; }
+.is-touch .weapon-ammo-cannon > svg { width: 70%; height: 53%; }
+.is-touch .weapon-ammo b { font-size: max(13px, calc(34 * var(--touch-unit))); }
+.is-touch .weapon-ammo[data-reloading] b { font-size: max(11px, calc(22 * var(--touch-unit))); }
+.is-touch .weapon-touch-hit {
+    position: absolute;
+    inset: 0;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    clip-path: var(--ammo-shape);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+.is-touch .weapon-ammo:has(> .weapon-touch-hit:focus-visible) { --ammo-frame: #fff3c3; }
+.is-touch .weapon-ammo:has(> .weapon-touch-hit:is(:active, [data-held]):enabled) { filter: brightness(1.28); }
+.is-touch .weapon-ammo:has(> .weapon-touch-hit:disabled) { opacity: .68; }
+.is-touch .weapon-ammo-missile[data-counter-ready]:not(:has(> :disabled)) { --ammo-frame: #8becda; }
+
+.is-touch .weapon-aim {
+    --aim-width: max(1px, calc(2.5 * var(--touch-unit)));
+    --aim-dot: max(3px, calc(5 * var(--touch-unit)));
+    width: max(24px, calc(66 * var(--touch-unit)));
+    height: max(24px, calc(66 * var(--touch-unit)));
+    color: var(--hud-ink);
+    background:
+        radial-gradient(circle, currentColor 58%, transparent 72%) center / var(--aim-dot) var(--aim-dot) no-repeat,
+        linear-gradient(currentColor, currentColor) left center / 28% var(--aim-width) no-repeat,
+        linear-gradient(currentColor, currentColor) right center / 28% var(--aim-width) no-repeat,
+        linear-gradient(currentColor, currentColor) top center / var(--aim-width) 28% no-repeat,
+        linear-gradient(currentColor, currentColor) bottom center / var(--aim-width) 28% no-repeat;
+}
+.is-touch .weapon-enemy-edges {
+    inset: min(39%, calc(var(--touch-alert-top) + 64 * var(--touch-unit)))
+        max(46px, calc(var(--hud-right) + 46 * var(--touch-unit)))
+        min(43%, calc(var(--touch-missile-bottom) + 30 * var(--touch-unit)))
+        max(46px, calc(var(--hud-left) + 46 * var(--touch-unit)));
+}
+.is-touch .weapon-warning {
+    min-height: max(24px, calc(48 * var(--touch-unit)));
+    padding-inline: max(15px, calc(27 * var(--touch-unit)));
+    font-size: max(13px, calc(24 * var(--touch-unit)));
+}
+.is-touch .weapon-incoming {
+    flex-direction: column;
+    gap: 2px;
+    min-width: calc(295 * var(--touch-unit));
+    padding-block: max(3px, calc(5 * var(--touch-unit)));
+    color: var(--hud-ink);
+}
+.is-touch .weapon-incoming::before { background: linear-gradient(145deg, #b36457, #63251e 55%, #de7464); }
+.is-touch .weapon-incoming::after { background: linear-gradient(#601b14f8, #300a08f8 74%, #47110df8); }
+.is-touch .weapon-incoming[data-urgent]::before { background: #ff867a; }
+.is-touch .weapon-incoming-title { display: flex; align-items: center; gap: .4em; font-size: max(14px, calc(29 * var(--touch-unit))); }
+.is-touch .weapon-incoming-title svg { width: 1.2em; height: 1.2em; color: inherit; }
+.is-touch .weapon-incoming-details { display: flex; align-items: center; gap: .45em; color: #ffe3bd; font-size: .8em; }
+.is-touch .weapon-incoming-eta { min-width: 0; font-size: inherit; }
+.is-touch .weapon-incoming-arrow { color: #ffab83; }
+.is-touch :is(.weapon-incoming, .weapon-counter) kbd { display: none; }
+.is-touch .weapon-counter .touch-only { color: var(--counter-color); font-size: .8em; }
+
+/* Pointer controls stay on the edges, clear of the sight and telemetry. */
+.is-touch.is-ready.has-touch-flight:not(.is-cinema) :is(.flight-stick, .flight-dodge) { display: flex; }
+.is-touch :is(.flight-stick, .flight-dodge) {
+    position: absolute;
+    z-index: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+.is-touch .flight-stick {
+    left: calc(var(--hud-left) + 22 * var(--touch-unit));
+    bottom: calc(var(--touch-controls-bottom) + 25 * var(--touch-unit));
+    width: var(--touch-stick-size);
+    height: var(--touch-stick-size);
+    border: max(1px, calc(3 * var(--touch-unit))) solid #fff7e4df;
+    background: radial-gradient(circle at 36% 24%, #28353b64, #071821af);
+    box-shadow: 0 3px 6px #09101373, inset 0 0 12px #09131747;
+}
+.is-touch .flight-stick[aria-disabled='true'] { opacity: .45; pointer-events: none; }
+.is-touch .flight-stick svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.is-touch .flight-stick-thumb {
+    width: 35%;
+    aspect-ratio: 1;
+    border: max(2px, calc(5 * var(--touch-unit))) solid #fffaf0e6;
+    border-radius: 50%;
+    background: linear-gradient(146deg, #ecebe6, #afafab 77%, #c6c8c5);
+    box-shadow: inset 0 -2px 3px #6c77767f, 0 2px 5px #08121ab0;
+    transform: translate(var(--stick-x, 0px), var(--stick-y, 0px));
+    pointer-events: none;
+}
+.is-touch .flight-dodge {
+    --maneuver-ring: linear-gradient(145deg, #a2c7d7, #547b8c 52%, #60899b);
+    --maneuver-fill: radial-gradient(circle at 43% 27%, #245065, #082530 76%);
+    right: var(--touch-dodge-right);
+    bottom: var(--touch-dodge-bottom);
+    width: var(--touch-dodge-size);
+    height: var(--touch-dodge-size);
+    flex-direction: column;
+    gap: max(1px, calc(5 * var(--touch-unit)));
+    padding: 0;
+    border: max(4px, calc(10 * var(--touch-unit))) solid transparent;
+    background:
+        var(--maneuver-fill) padding-box,
+        var(--maneuver-ring) border-box;
+    box-shadow: 0 0 0 max(1px, calc(3 * var(--touch-unit))) #10191c, 0 4px 6px #08101391, inset 0 0 0 1px #ffffff4d;
+    font-size: max(15px, calc(39 * var(--touch-unit)));
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 2px 2px #10191c;
+}
+.is-touch:not(.has-weapons) .flight-dodge { right: var(--hud-right); }
+.is-touch .flight-dodge svg { width: 52%; height: auto; pointer-events: none; }
+.is-touch .flight-dodge:not([data-incoming]) .flight-dodge-icon,
+.is-touch .flight-dodge[data-incoming] .flight-roll-icon { display: none; }
+.is-touch .flight-dodge[data-incoming] {
+    --maneuver-ring: conic-gradient(#fb6163 0 77%, #2a3336 77% 100%);
+    --maneuver-fill: radial-gradient(circle at 43% 27%, #7f2219, #310807 76%);
+}
+.is-touch .flight-dodge:active:enabled { filter: brightness(1.25); }
+.is-touch:has(.weapon-hud:not([hidden], [data-suspended]) .weapon-incoming[data-urgent]:not([hidden])) .flight-dodge[data-incoming]:enabled {
+    --maneuver-ring: #ff9790;
+}
+
+.is-touch .forest-trial-hud { top: var(--touch-alert-top); }
+.is-touch .hud-toast { top: calc(var(--touch-alert-top) + max(50px, 80 * var(--touch-unit))); }
+.is-touch .help-dialog {
+    width: min(490px, calc(100% - var(--hud-left) - var(--hud-right)));
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom));
+    padding: 16px;
+}
+.is-touch .help-actions button,
+.is-touch .help-dialog .primary-button { min-height: 44px; }
+
+@media (orientation: portrait), (max-width: 560px) {
+    .is-touch {
+        --touch-unit: clamp(.34px, min(.118vw, .165dvh), .8px);
+        --touch-map-width: clamp(76px, 27vw, 246 * var(--touch-unit));
+        --touch-compass-top: calc(var(--hud-top) + max(var(--touch-map-height), var(--touch-brand-height) + var(--touch-hull-gap) + var(--touch-hull-height)) + 10px);
+        --touch-controls-bottom: calc(var(--hud-bottom) + var(--touch-readings-height) + 10px);
+        --touch-stick-size: clamp(90px, min(31vw, 30dvh), 292 * var(--touch-unit));
+        --touch-gun-size: clamp(76px, min(24vw, 27dvh), 245 * var(--touch-unit));
+        --touch-dodge-size: clamp(52px, min(16vw, 19dvh), 172 * var(--touch-unit));
+        --touch-missile-size: clamp(48px, min(14vw, 17dvh), 146 * var(--touch-unit));
+        --touch-dodge-right: calc(var(--hud-right) + var(--touch-gun-size) + var(--touch-gap));
+        --touch-missile-right: calc(var(--touch-dodge-right) - 54 * var(--touch-unit));
+    }
+    .is-touch .flight-compass { width: min(74vw, 666 * var(--touch-unit)); }
+    .is-touch .location-card { width: min(670 * var(--touch-unit), calc(100% - var(--hud-left) - var(--hud-right))); }
+    .is-touch .flight-stick { left: var(--hud-left); }
+    .is-touch .weapon-messages { bottom: calc(var(--touch-missile-bottom) + var(--touch-missile-size) + var(--touch-gap)); }
+}

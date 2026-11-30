@@ -26,6 +26,13 @@ button:focus-visible, .webgl:focus-visible {
     outline-offset: 3px;
 }
 
+/* Animate cockpit framing without delaying viewport changes during rotation. */
+@property --flight-viewport-scale {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+}
+
 .webgl {
     touch-action: none;
     position: fixed;
@@ -33,9 +40,13 @@ button:focus-visible, .webgl:focus-visible {
     display: block;
     width: 100%;
     height: 100%;
-    height: 100dvh;
+    height: calc(100dvh * var(--flight-viewport-scale, 1));
+    transition: --flight-viewport-scale 400ms ease-in-out;
     outline: none;
 }
+
+body:has(> #explorer-ui.is-ready) { background-color: #252b36; }
+body:has(> #explorer-ui.has-cockpit-viewport) > .webgl { --flight-viewport-scale: .65; }
 
 .explorer-ui {
     --hud-unit: clamp(.72px, .0532vw, 1.12px);
@@ -60,7 +71,8 @@ button:focus-visible, .webgl:focus-visible {
 }
 
 /* Draw the bevel and fill separately so the game remains visible at cut corners. */
-:is(.location-card, .flight-map, .flight-compass-window, .icon-button) {
+:is(.location-card, .flight-map, .flight-compass-window, .icon-button),
+.is-touch :is(.brand, .weapon-hull) {
     --frame-cut: calc(18 * var(--hud-unit));
     --frame-inner-cut: calc(var(--frame-cut) - 1px);
     --frame-edge: linear-gradient(140deg, #b0c5cb 0%, #486270 19%, #172a33 49%, #759bab 100%);
@@ -69,27 +81,31 @@ button:focus-visible, .webgl:focus-visible {
 }
 
 :is(.location-card, .flight-map, .flight-compass-window, .icon-button)::before,
-:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::after {
+:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::after,
+.is-touch :is(.brand, .weapon-hull)::before,
+.is-touch :is(.brand, .weapon-hull)::after {
     content: '';
     position: absolute;
     z-index: -1;
     pointer-events: none;
-    clip-path: polygon(
+    clip-path: var(--frame-shape, polygon(
         var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
         100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
         var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)
-    );
+    ));
 }
 
-:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::before {
+:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::before,
+.is-touch :is(.brand, .weapon-hull)::before {
     --cut: var(--frame-cut);
     inset: 0;
     background: var(--frame-edge);
 }
 
-:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::after {
+:is(.location-card, .flight-map, .flight-compass-window, .icon-button)::after,
+.is-touch :is(.brand, .weapon-hull)::after {
     --cut: var(--frame-inner-cut);
-    inset: max(1px, calc(2 * var(--hud-unit)));
+    inset: var(--frame-rim, max(1px, calc(2 * var(--hud-unit))));
     background: var(--hud-fill);
 }
 
@@ -134,7 +150,7 @@ button:focus-visible, .webgl:focus-visible {
     line-height: 1.22;
     letter-spacing: .015em;
 }
-.brand p > [aria-hidden] { padding-inline: .16em; }
+.brand-status > [aria-hidden] { padding-inline: .16em; }
 .is-paused .brand [data-flight-status] { color: #ffd58a; }
 
 .brick-mark {
@@ -178,6 +194,7 @@ button:focus-visible, .webgl:focus-visible {
 }
 
 .action-bar { display: flex; align-items: center; gap: calc(14 * var(--hud-unit)); }
+.action-tools { display: contents; }
 .icon-button {
     --frame-cut: calc(14 * var(--hud-unit));
     --frame-edge: linear-gradient(135deg, #a1bac2, #557582 38%, #17262a 58%, #85a8b5);
@@ -610,7 +627,7 @@ kbd {
 }
 
 @media (max-width: 680px) {
-    .has-weapons:not(.has-cockpit-overlay) :is(.location-card, .flight-map:not(.is-expanded)) {
+    .has-weapons:not(.is-touch, .has-cockpit-overlay) :is(.location-card, .flight-map:not(.is-expanded)) {
         bottom: calc(var(--hud-bottom) + 80px);
     }
     .action-bar { gap: 5px; }

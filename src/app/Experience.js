@@ -279,6 +279,8 @@ export default class Experience {
     if (this.platformPaused || this.switchingLevel) {
       return
     }
+    // CSS transitions can change the canvas before ResizeObserver reports it.
+    this.sizes.measure()
     this.world.update(timestamp)
     this.audio?.update(timestamp)
     this.ui?.update(timestamp)

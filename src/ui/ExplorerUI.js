@@ -2,6 +2,7 @@ import FlightDeck, { flightDeckMarkup } from './FlightDeck.js'
 import FlightNavigation, { flightNavigationMarkup } from './FlightNavigation.js'
 import AircraftWeaponHUD, { aircraftWeaponMarkup } from './AircraftWeaponHUD.js'
 import LoadingScreen, { loadingScreenMarkup } from './LoadingScreen.js'
+import FlightTouchControls, { flightTouchMarkup } from './FlightTouchControls.js'
 
 const ICONS = {
   view: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
@@ -14,6 +15,8 @@ const ICONS = {
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/>',
   eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   terrain: '<path fill="currentColor" stroke="none" d="M3 4h18l-7 6h6l-7 6h5l3 4H2l2-4h5l-5-4 4-3H2z"/>',
+  speed: '<path stroke-width="2" d="M2 17a10 10 0 1 1 20 0M5 15h1m.9-4.9.8.8M12 8v1.5m5.1.6-.8.8M18 15h1m-7 2 3.6-4.3"/><circle cx="12" cy="17" r="1.5" fill="currentColor" stroke="none"/>',
+  altitude: '<path fill="currentColor" stroke="none" d="m12 3 10 5-10 5L2 8Zm0 12 8-4 2 1.4-10 5-10-5L4 11Zm0 4 8-4 2 1.4-10 5-10-5L4 15Z"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   sound: '<path fill="currentColor" stroke="none" d="m12 3-7 5H1v8h4l7 5Z"/><path stroke-width="2.4" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   muted: '<path fill="currentColor" stroke="none" d="m12 3-7 5H1v8h4l7 5Z"/><path stroke-width="2.4" d="m16 9 6 6m-6 0 6-6"/>',
@@ -38,21 +41,23 @@ export default class ExplorerUI {
       <header class="hud-header">
         <div class="brand hud-part">
           <span class="brick-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <div class="brand-copy"><h1>旷野飞行队</h1><p>KESTREL-01 <span aria-hidden="true">·</span> <span data-flight-status>自由巡航</span></p></div>
+          <div class="brand-copy"><h1>旷野飞行队</h1><p>KESTREL-01 <span class="brand-status"><span aria-hidden="true">·</span> <span data-flight-status>自由巡航</span></span></p></div>
         </div>
         <nav class="action-bar" aria-label="飞行工具">
           ${button('pause', 'pause', '暂停飞行（P）', 'aria-pressed="false" disabled')}
-          ${button('sound', 'muted', '开启音效（U）', 'aria-pressed="false"')}
-          ${button('help', 'help', '操作帮助', 'aria-haspopup="dialog" disabled')}
-          ${button('fullscreen', 'fullscreen', '切换全屏')}
-          ${button('map', 'map', '放大小地图', 'aria-expanded="false" disabled')}
+          <div class="action-tools">
+            ${button('sound', 'muted', '开启音效（U）', 'aria-pressed="false"')}
+            ${button('help', 'help', '操作帮助', 'aria-haspopup="dialog" disabled')}
+            ${button('fullscreen', 'fullscreen', '切换全屏')}
+            ${button('map', 'map', '放大小地图', 'aria-expanded="false" disabled')}
+          </div>
           ${button('cinema', 'eye', '显示界面（H）', 'aria-pressed="false"')}
         </nav>
       </header>
       <section class="location-card hud-part flight-panel" aria-label="飞行信息">
         <dl class="flight-readings">
-          <div><dt>空速</dt><dd><strong data-speed>—</strong><span>格/秒</span></dd></div>
-          <div><dt>离地</dt><dd><strong data-alt>—</strong><span>格</span></dd></div>
+          <div><dt>${svg('speed')}空速</dt><dd><strong data-speed>—</strong><span>格/秒</span></dd></div>
+          <div><dt>${svg('altitude')}离地</dt><dd><strong data-alt>—</strong><span>格</span></dd></div>
         </dl>
         <div class="speed-track" data-speed-bar aria-hidden="true">${'<i></i>'.repeat(48)}</div>
         <p class="biome-reading">${svg('terrain')}<span data-biome>旷野之间</span></p>
@@ -61,12 +66,21 @@ export default class ExplorerUI {
       ${flightNavigationMarkup}
       ${flightDeckMarkup}
       ${aircraftWeaponMarkup}
+      ${flightTouchMarkup}
       ${loadingScreenMarkup}
       <div class="hud-toast surface" role="status" hidden></div>
       <dialog class="help-dialog surface" aria-labelledby="help-title">
         ${button('close-help', 'close', '关闭操作帮助')}
-        <h2 id="help-title">红隼试飞手册</h2><p class="help-intro">飞机会自动巡航。用键盘控制转向、升降和特技。</p>
-        <dl class="help-keys">
+        <h2 id="help-title">红隼试飞手册</h2>
+        <p class="help-intro keyboard-only">飞机会自动巡航。用键盘控制转向、升降和特技。</p>
+        <p class="help-intro touch-only">飞机会自动巡航。用左侧摇杆驾驶，右上角可暂停。</p>
+        <dl class="help-keys touch-only">
+          <div><dt>拖动摇杆</dt><dd>左右转向，前推下压、后拉爬升</dd></div>
+          <div><dt>点击翻滚</dt><dd>纵轴翻滚。来弹时按钮切换为闪避</dd></div>
+          <div data-weapon-help hidden><dt>按住机炮 / 点击导弹</dt><dd>连射机炮 / 发射导弹</dd></div>
+          <div><dt>点击小地图</dt><dd>展开 / 收起区域地图</dd></div>
+        </dl>
+        <dl class="help-keys keyboard-only">
           <div><dt><kbd>A</kbd> / <kbd>D</kbd> 或 <kbd>←</kbd> / <kbd>→</kbd></dt><dd>压坡转向</dd></div>
           <div><dt><kbd>S</kbd> / <kbd>W</kbd> 或 <kbd>↓</kbd> / <kbd>↑</kbd></dt><dd>拉起 / 下压</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>加速，松开回到巡航</dd></div>
@@ -77,13 +91,13 @@ export default class ExplorerUI {
           <div><dt><kbd>H</kbd> / <kbd>U</kbd></dt><dd>切换界面 / 音效</dd></div>
           <div><dt>点击区域地图 / <kbd>Esc</kbd></dt><dd>展开 / 收起地图</dd></div>
         </dl>
-        <p class="help-note">加速时持续拉满或推满也能触发空翻。靠近地面时会自动拉平。</p>
+        <p class="help-note keyboard-only">加速时持续拉满或推满也能触发空翻。靠近地面时会自动拉平。</p>
         <div class="help-actions">
           <button type="button" data-action="view">${svg('view')}切换视角<span data-view></span></button>
           <button type="button" data-action="home">${svg('home')}回到出生点</button>
           <button type="button" data-action="cinema">${svg('eye')}隐藏界面</button>
         </div>
-        <button type="button" class="primary-button" data-action="close-help">返回飞行 <span aria-hidden="true">→</span></button>
+        <button type="button" class="primary-button" data-action="close-help">关闭手册 <span aria-hidden="true">→</span></button>
       </dialog>`
     this.speed = root.querySelector('[data-speed]')
     this.speedBar = root.querySelector('[data-speed-bar]')
@@ -94,8 +108,9 @@ export default class ExplorerUI {
     this.navigation = new FlightNavigation(root, experience)
     this.syncAudioControl()
     const options = { signal: this.events.signal }
-    this.deck = new FlightDeck(root)
+    this.deck = new FlightDeck(root, experience.sizes)
     this.weaponHUD = new AircraftWeaponHUD(root, experience.sizes)
+    this.touch = new FlightTouchControls(root, options)
     root.addEventListener('click', event => this.onAction(event.target.closest('[data-action]')?.dataset.action, event), options)
     window.addEventListener('keydown', event => this.onKeyDown(event), { ...options, capture: true })
     this.dialog.addEventListener('close', () => this.syncPause(), options)
@@ -107,6 +122,10 @@ export default class ExplorerUI {
       control.innerHTML = svg(fullscreen ? 'restore' : 'fullscreen')
     }, options)
     if (!document.fullscreenEnabled) root.querySelector('[data-action="fullscreen"]').hidden = true
+  }
+
+  get preferredFlightView() {
+    return this.touch.layout.matches ? 'chase' : undefined
   }
 
   setStage(progress, message) {
@@ -124,7 +143,7 @@ export default class ExplorerUI {
     this.loading = null
     this.root.classList.toggle('has-weapons', Boolean(this.experience.world.aircraftWeapons))
     for (const hint of this.root.querySelectorAll('[data-weapon-help]')) hint.hidden = !this.experience.world.aircraftWeapons
-    for (const control of this.root.querySelectorAll('button[disabled]')) control.disabled = false
+    for (const control of this.root.querySelectorAll('button[data-action][disabled]')) control.disabled = false
     if (!this.experience.world.playerAircraft?.enabled) {
       for (const control of this.root.querySelectorAll('[data-action="view"], [data-action="pause"], [data-action="home"]')) control.disabled = true
     }
@@ -136,7 +155,8 @@ export default class ExplorerUI {
     const paused = this.experience.platformPaused || this.flightPaused || this.dialog.open || this.mapExpanded
     const player = this.experience.world.playerAircraft
     if (player && player.paused !== paused && (this.ready || paused)) player.setPaused(paused)
-    if (paused) this.weaponHUD.hide()
+    if (paused) this.weaponHUD.setSuspended(true)
+    this.syncTouch()
     const control = this.root.querySelector('[data-action="pause"]')
     control.setAttribute('aria-pressed', String(this.flightPaused))
     control.setAttribute('aria-label', this.flightPaused ? '继续飞行（P）' : '暂停飞行（P）')
@@ -144,6 +164,18 @@ export default class ExplorerUI {
     control.innerHTML = svg(this.flightPaused ? 'play' : 'pause')
     this.root.querySelector('[data-flight-status]').textContent = !player?.enabled ? '风景漫游' : paused ? '飞行已暂停' : '自由巡航'
     this.root.classList.toggle('is-paused', this.flightPaused)
+  }
+
+  syncTouch() {
+    const { world, platformPaused, switchingLevel } = this.experience
+    const player = world.playerAircraft
+    const combat = world.aircraftCombatStatus
+    const available = Boolean(this.ready && this.touch.layout.matches && player?.enabled && !world.forestTrial?.benchmark)
+    this.root.classList.toggle('has-touch-flight', available)
+    const canManeuver = available && !combat?.defeated
+    const active = canManeuver && !player.paused && !platformPaused && !switchingLevel && !this.root.classList.contains('is-cinema')
+    this.touch.setInput(active ? player.input : null)
+    this.touch.setMissileThreat(canManeuver && Boolean(combat?.incomingMissile))
   }
 
   onAction(action, event) {
@@ -161,6 +193,7 @@ export default class ExplorerUI {
       }
       if (this.mapExpanded) this.toggleMap(false)
       const hidden = this.root.classList.toggle('is-cinema')
+      this.syncTouch()
       const control = this.root.querySelector('[data-action="cinema"]')
       control.setAttribute('aria-pressed', String(hidden))
       control.setAttribute('aria-label', hidden ? '显示界面（H）' : '隐藏界面（H）')
@@ -188,6 +221,10 @@ export default class ExplorerUI {
     const player = this.experience.world.playerAircraft
     if (!player?.enabled) return
     if (action === 'view') {
+      if (this.touch.layout.matches && this.flightPaused && !this.experience.platformPaused) {
+        this.flightPaused = false
+        this.syncPause()
+      }
       if (player.paused) this.toast('继续飞行后可切换视角')
       else player.input.request('view')
     }
@@ -200,6 +237,7 @@ export default class ExplorerUI {
         window.location.reload()
         return
       }
+      this.touch.reset()
       player.reset()
       this.experience.world.regenerate()
       this.toast('已回到出发的地方')
@@ -230,10 +268,11 @@ export default class ExplorerUI {
     const player = world.playerAircraft
     const cellSize = world.config.terrain.cellSize
     this.deck.renderCockpit(player, cellSize, this.experience.time.getDelta())
+    this.syncTouch()
     const hudVisible = !this.root.classList.contains('is-cinema')
     if (hudVisible) {
       this.navigation.updateHeading(player)
-      this.weaponHUD.update(player, world, this.experience.worldCamera.instance)
+      this.weaponHUD.update(player, world, this.experience.worldCamera.instance, this.touch.layout.matches)
     }
     if (timestamp >= this.lastUpdate && timestamp - this.lastUpdate < 100) return
     this.lastUpdate = timestamp
@@ -308,6 +347,7 @@ export default class ExplorerUI {
     this.loading?.dispose()
     this.loading = null
     this.deck.dispose()
+    this.touch.setInput(null)
     this.events.abort()
     clearTimeout(this.toastTimer)
     if (this.dialog.open) this.dialog.close()

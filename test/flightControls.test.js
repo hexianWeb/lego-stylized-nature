@@ -6,6 +6,7 @@ import { getCockpitTelemetry } from '../src/ui/FlightDeck.js'
 import WorldCamera from '../src/world/camera.js'
 import World from '../src/world/world.js'
 import { createAircraftState } from '../src/world/player/aircraftMotion.js'
+import AircraftInput from '../src/world/player/AircraftInput.js'
 import PlayerAircraft from '../src/world/player/PlayerAircraft.js'
 import { MISSILE_ROLL_WINDOW } from '../src/world/player/aircraftIncomingMissile.js'
 
@@ -182,11 +183,41 @@ test('the same held keys fly the same route in all three views and both screen o
   }
 })
 
+test('touch steering and cannon can be held together, and only completed taps survive release', () => {
+  const input = new AircraftInput(null, null, { weaponsEnabled: true })
+  input.setTouchAxes(0.6, -0.4)
+  input.setTouchCannon(true)
+  input.request('missile')
+  assert.deepEqual(input.consume(), {
+    turn: 0.6, climb: 0.4, boost: false, stunt: null, view: false, cannon: true, missile: true,
+  })
+  assert.equal(input.consume().cannon, true)
+  assert.equal(input.consume().missile, undefined)
+
+  input.setTouchCannon(false)
+  assert.equal(input.consume().cannon, undefined)
+  input.setTouchCannon(true)
+  input.setTouchCannon(false)
+  assert.equal(input.consume().cannon, true, 'a quick tap between frames still fires')
+  assert.equal(input.consume().cannon, undefined)
+
+  input.setTouchCannon(true)
+  input.setTouchCannon(false, { cancelled: true })
+  assert.equal(input.consume().cannon, undefined)
+  assert.equal(input.consume(false).climb, -0.4)
+
+  input.handleKeyDown({ code: 'KeyA' })
+  input.clearTouch()
+  assert.equal(input.consume().turn, -1, 'clearing touch input leaves the keyboard held')
+  assert.equal(input.consume().climb, 0)
+})
+
 test('pause freezes motion, drops held input and safely reconnects on resume', () => {
   const player = createPlayer()
   player.input.attach()
   player.input.handleKeyDown({ code: 'KeyW' })
   player.input.handleKeyDown({ code: 'ShiftLeft' })
+  player.input.setTouchAxes(0.5, 0.5)
   player.state.velocity.set(4, 0, 0)
   const before = player.state.position.clone()
   player.setPaused(true)
@@ -198,6 +229,7 @@ test('pause freezes motion, drops held input and safely reconnects on resume', (
   player.setPaused(false)
   assert.equal(player.input.isAttached, true)
   assert.equal(player.input.getKeys().KeyW, false)
+  assert.equal(player.input.consume().turn, 0)
   assert.equal(player.input.consume().boost, false)
   player.dispose()
 })

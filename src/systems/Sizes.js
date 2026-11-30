@@ -7,19 +7,24 @@ export default class Sizes {
     this.pixelRatio = view.devicePixelRatio || 1
     this._listeners = new Set()
     this._frame = null
+    this.measure = () => {
+      if (this._frame !== null) view.cancelAnimationFrame(this._frame)
+      this._frame = null
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      const pixelRatio = view.devicePixelRatio || 1
+      if (!width || !height) return
+      if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return
+      this.width = width
+      this.height = height
+      this.pixelRatio = pixelRatio
+      for (const fn of this._listeners) fn()
+    }
     this._onResize = () => {
       if (this._frame !== null) return
       this._frame = view.requestAnimationFrame(() => {
         this._frame = null
-        const width = canvas.clientWidth
-        const height = canvas.clientHeight
-        const pixelRatio = view.devicePixelRatio || 1
-        if (!width || !height) return
-        if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return
-        this.width = width
-        this.height = height
-        this.pixelRatio = pixelRatio
-        for (const fn of this._listeners) fn()
+        this.measure()
       })
     }
 

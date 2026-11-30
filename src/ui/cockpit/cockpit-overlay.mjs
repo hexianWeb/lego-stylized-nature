@@ -99,6 +99,7 @@ export async function createCockpitOverlay(canvas, {
   /**
    * @param {number} dt Seconds since the previous render.
    * @param {FlightTelemetry} telemetry
+   * @returns {boolean} Whether the full entry animation has been drawn.
    */
   function render(dt, telemetry) {
     resize()
@@ -139,6 +140,7 @@ export async function createCockpitOverlay(canvas, {
     entry.hud = showHud ? ramp(time, 0.78, 0.57) : 0
     entry.roll = telemetry.horizonRollDeg
     drawCockpit(ctx, art, assets, flight, entry, ranges, viewportHeight, hudScale)
+    return entry.console === 1 && entry.canopy === 1 && (!showHud || entry.hud === 1)
   }
 
   function reset() {
