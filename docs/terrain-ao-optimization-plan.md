@@ -1,6 +1,6 @@
-# 山体 AO：当前实现与优化方案
+# 山体 AO：实现与调参
 
-> 状态：已按当前工作区实现同步。本文记录已实现的山体 AO、现有约束及后续完善项。
+> 默认区块模式在 Worker 中计算 AO，并随砖块颜色一起上传。完整地图沿用逐实例更新颜色的路径。
 
 ## 1. 范围与视觉目标
 
@@ -39,8 +39,9 @@
 | --- | --- |
 | [`HeightfieldAO.js`](../src/world/bricks/HeightfieldAO.js) | 采样高度场，计算地平线与坡脚遮蔽，保存可见度 |
 | [`LayeredTerrainBuilder.js`](../src/world/terrain/LayeredTerrainBuilder.js) | 生成实际可见砖块的 placements |
-| [`TerrainBrickRenderer.js`](../src/world/bricks/TerrainBrickRenderer.js) | 使用 `ao.get(i)` 更新实例颜色和预览 |
-| [`ChunkRenderSlot.js`](../src/world/chunks/ChunkRenderSlot.js) | 调用 `build(terrainMap, placements)`，记录 AO 构建耗时 |
+| [`buildRenderChunk.js`](../src/world/chunks/buildRenderChunk.js) | 构建区块、计算 AO、打包砖块颜色并记录 AO 耗时 |
+| [`writeBrickColors.js`](../src/world/bricks/writeBrickColors.js) | 为区块和完整地图计算最终颜色与预览色 |
+| [`TerrainBrickRenderer.js`](../src/world/bricks/TerrainBrickRenderer.js) | 在完整地图中更新实例颜色和预览 |
 | [`world.js`](../src/world/world.js) | 接入完整地图、chunk 和预览刷新流程 |
 | [`legoMaterial.js`](../src/materials/tsl/legoMaterial.js) | 提供共享 `MeshPhysicalNodeMaterial`，当前没有自定义 `aoNode` |
 | [`AOPanel.js`](../src/debug/panels/AOPanel.js) | 提供 AO 强度、权重、衰减与灰度预览 |
@@ -62,13 +63,13 @@ HeightfieldAO.build(terrainMap, placements)
                  ↓
 Float32Array[i] 保存 placement i 的可见度
                  ↓
-TerrainBrickRenderer 使用 ao.get(i)
+writeBrickColors 使用 ao.get(i) 生成砖块颜色
                  ↓
-最终材质：基色 × AO → instanceColor
-灰度预览：AO → instanceColor
+最终材质：基色 × AO
+灰度预览：AO → RGB 灰度
 ```
 
-AO 表示可见度：`1` 为开放。当前输出下限由 `ao.min` 控制，默认结果范围为 `[0.2, 1]`。
+AO 表示可见度。`1` 为开放，`ao.min` 控制输出下限，默认结果范围为 `[0.18, 1]`。
 
 ### 3.1 高度采样与列缓存
 
@@ -132,7 +133,7 @@ visibility = min + (1 - min) × (1 - t)
 
 当 AO 关闭且灰度预览也关闭时，不计算有效 AO 数据，`get(i)` 返回 `1`。灰度预览开启时，即使最终材质的 AO 开关关闭，仍可计算并观察 AO。
 
-## 4. 本次实现已完成的变化
+## 4. 算法演进
 
 - **移除开放方向暗化项**：删除旧 `sideGap`，低邻居不再直接增加遮蔽。
 - **修正坡脚衰减**：旧的高出台阶暗化改为从坡脚向上逐渐减弱的接触贡献。
@@ -157,26 +158,17 @@ const visibility = heightfieldAO.get(placementIndex)
 
 `_values` 仅在容量不足时重新分配；`_count` 记录当前有效数量，容量尾部的旧数据不会作为有效 placement 使用。`_samples` 是复用的 `Float64Array` 邻域缓存，默认包含 32 个高度样本。
 
-每个 chunk render slot 持有自己的 `HeightfieldAO`。当前 AO 没有独立 GPU 属性，仍通过最终的实例颜色上传，因此共享砖几何不会被私有 AO 属性覆盖。
+区块构建在 Worker 中复用 `HeightfieldAO`。Worker 不可用时同步构建同一格式。每块砖的最终颜色包含在 16 字节的紧凑实例记录中。完整地图通过 `TerrainBrickRenderer` 写入 `instanceColor`。
 
 ### 5.2 当前材质行为
 
-最终材质仍执行：
-
-```js
-color.multiplyScalar(ao.get(i))
-mesh.setColorAt(i, color)
-```
-
-因此当前 AO 会影响砖块的反照率及直接光照下的漫反射。它没有修改色板配置，但上传的最终 `instanceColor` 已包含暗化。
-
-在 **Base colors** 与 **Noise / tone** 预览中跳过这一步；在 AO 灰度预览中使用 `MeshBasicNodeMaterial`，将可见度写为 RGB 灰度值。
+最终材质的颜色由色板基色乘以可见度得到，因此 AO 会影响砖块的反照率和直接光照下的漫反射。**Base colors** 与 **Noise / tone** 预览跳过这个乘法，AO 灰度预览将可见度写为 RGB 灰度值。
 
 **独立 AO buffer 接入 `material.aoNode` 尚未实现**，属于后续山体 AO 的材质通道完善项。
 
 ## 6. Chunk 采样约束
 
-当前默认配置为 `size = 72`、`halo = 8`，高度场采样宽深为 `88 × 88`。默认最大采样步长为 `8`，halo 能覆盖可见砖列在所有八个方向上的采样。
+桌面详细块为 `96 × 96` 格，移动档为 `84 × 84` 格，两档均使用 `halo = 8`。默认最大采样步长为 `8`，halo 能覆盖可见砖列在所有八个方向上的采样。
 
 必须保持：
 
@@ -198,17 +190,17 @@ AO 从 chunk 自己生成的含 halo 高度场读取数据，不查询相邻 chu
 | --- | --- | --- |
 | `enabled` | `true` | 最终材质应用山体 AO |
 | `previewGrayscale` | `false` | 显示 AO 灰度预览 |
-| `strength` | `1.4` | 总遮蔽强度 |
-| `min` | `0.2` | 可见度下限 |
+| `strength` | `2.2` | 总遮蔽强度 |
+| `min` | `0.18` | 可见度下限 |
 | `sampleDistances` | `[1, 2, 4, 8]` | 各方向上的网格采样步长 |
 | `distanceFalloff` | `0.25` | 远距离样本衰减 |
-| `horizonWeight` | `0.61` | 地平线遮蔽权重 |
-| `creviceWeight` | `0.42` | 坡脚接触权重 |
-| `creviceScale` | `2.5` | 坡脚接触衰减范围，单位为砖层 |
+| `horizonWeight` | `0.58` | 地平线遮蔽权重 |
+| `creviceWeight` | `0.52` | 坡脚接触权重 |
+| `creviceScale` | `3.0` | 坡脚接触衰减范围，单位为砖层 |
 
 ### 7.2 艺术调试流程
 
-打开 `#debug`，进入 **Heightfield AO**：
+打开 `#debug`，进入 **World → Heightfield AO**。
 
 1. 开启 `grayscalePreview`，观察开放顶面、崖壁和坡脚。
 2. 调整 `horizon` 权重与 `distanceFalloff`，确认遮蔽沿地面传播的范围。
@@ -220,9 +212,7 @@ AO 从 chunk 自己生成的含 halo 高度场读取数据，不查询相邻 chu
 
 ### 7.3 更新成本
 
-当前除灰度预览切换外，AO 参数变化均调用 `onRegenerate`，会重新生成地形或重置 chunk 加载窗口。强度等参数已经参与 CPU 最终可见度计算，尚未提供只调制结果的独立 uniform 路径。
-
-`ChunkRenderSlot.buildTimings.aoMs` 已记录 AO 构建耗时，可用于评估多距离采样与扩大 halo 的成本。按 placement 输出的 AO 数组约为每砖 4 字节，数组复用后内存按已分配容量计算。
+在默认区块模式下，调整 AO 参数或切换灰度预览会重建活跃区块。在完整地图中，灰度预览切换可直接更新实例颜色。区块构建的 `timings.aoMs` 单独记录 AO 耗时，可用于评估采样距离和 halo 的成本。
 
 ## 8. 后续山体 AO 完善顺序
 

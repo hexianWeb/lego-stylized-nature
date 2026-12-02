@@ -6,19 +6,17 @@ A little adventure with no finish line. Fly a brick-built plane through a proced
 
 [![积木飞机掠过森林与河岸 / A brick-built plane above the forest and riverbank](docs/readmeImg/optimized/hero.webp)](https://lego-stylized-nature.vercel.app/)
 
-**[进入旷野 · Explore live ↗](https://lego-stylized-nature.vercel.app/)** · [观看实机录像 · Watch the flight](docs/readmeImg/optimized/flight-demo.mp4)
+**[进入旷野 · Explore live ↗](https://lego-stylized-nature.vercel.app/)**
 
 ## 试飞版本 · Arcade flight
 
-`feat/arcade-flight-core` 沿用项目原版积木飞机 `public/model/player/fly.glb`。座机自动巡航，爬升、俯冲和空翻会改变实际航迹；按空格在俯视、追尾和驾驶舱之间切换。以下旧版录像展示机体与地形；开发进度见[飞行重构计划](docs/arcade-flight-plan.md)。
+`feat/arcade-flight-core` 沿用项目原版积木飞机 `public/model/player/fly.glb`。座机自动巡航，爬升、俯冲和空翻会改变实际航迹。按空格在俯视、追尾和驾驶舱之间切换。后续玩法见[三幕空战设计](docs/2026-11-27-roguelite-air-combat-design.md)。
 
 掠过树梢，沿着河流转弯，让好奇心决定下一站。
 
 Skim the treetops, follow a bend in the river, and let curiosity choose your next stop.
 
-[![飞行演示：飞机转弯穿越积木森林 / Flight preview: turning through a brick-built forest](docs/readmeImg/optimized/flight-preview.gif)](docs/readmeImg/optimized/flight-demo.mp4)
-
-*5 秒循环预览；点击查看完整的 7 秒录像。 / A 5-second loop; click for the full 7-second recording.*
+![飞行演示：飞机转弯穿越积木森林 / Flight preview: turning through a brick-built forest](docs/readmeImg/optimized/flight-preview.gif)
 
 ## 旷野掠影 · World gallery
 

@@ -1,5 +1,7 @@
 # 程序化 Prefab 迁移计划书
 
+> 截至 2026-12-02，花、草、蘑菇、浮萍、芦苇、小仙人掌和火山石已使用程序化 builder，枯枝和水面气泡仍使用 GLB。实际变体见 [biomePrefabs.js](../src/assets/manifests/biomePrefabs.js)，构建入口见 [builders/index.js](../src/world/prefabs/builders/index.js)。下文保留 2026 年 10 月的迁移计划和实测，当时的 `PrefabPlacer` 与 `PrefabPipelineWarmup` 已由 [sparsePlacement.js](../src/world/prefabs/sparsePlacement.js) 和 [PrefabPool.js](../src/world/prefabs/PrefabPool.js) 所在的渲染流程取代。
+
 ## 1. 目标与范围
 
 把场景中由简单几何体组成的 biome prefab 从 GLB 改为 JS 程序生成，优先保持画面一致性，再减少几何体开销；现有放置、调色（biomeTints）与实例色（instanceColors）行为不变。轮廓、比例、厚度、缝隙、圆润边缘与材质高光均属于外观验收，不能为了面数目标省掉可见特征。

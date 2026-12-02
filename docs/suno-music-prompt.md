@@ -10,6 +10,5 @@ Instrumental soundtrack for a cozy miniature brick-built nature exploration game
 
 - 用作背景音乐时，保持音量低于主要操作提示，避免掩盖飞行音效。
 - “loop-friendly ending”是生成方向；生成后仍需试听并修整首尾，才能确保无缝循环。
-- 此文件只提供生成提示词，项目尚未加入 Suno 音乐文件。
 
 [Suno 官方说明](https://suno.com/tools/instrumental-generator)

@@ -1,6 +1,6 @@
 # 中景地形对照
 
-运行 `pnpm dev`，打开 `/?trial=mixed#debug`，按空格从俯视切到追尾，再按一次进入驾驶舱。展开 **Chunks → Midground**。对着同一段山脊切换 **Geometry**，等第一圈完成替换后比较：
+运行 `pnpm dev`，打开 `/?biome=autumnForest#debug`。保持低空，可按空格切到追尾或驾驶舱视角。展开 **World → Chunks → Midground**，对着同一段山脊切换 **Geometry**，等详细地形外的第一圈完成替换后比较。
 
 | 选项 | 中景地形 |
 | --- | --- |
@@ -8,11 +8,11 @@
 | Same-density boxes | 完全相同的采样、颜色、材质和裁剪范围，每个采样块用一个完整的实例化 Box。用于隔离几何成本。 |
 | Original coarse boxes | 恢复原占位层，每 12×12 格采样，高度按 6 层取整。 |
 
-前两档可以单独切换 **Brick seams**。顶面砖缝按地形 cell 尺寸重复，侧面按实际砖层高度重复；细到屏幕分辨不出来时淡出。范围和默认值在 `src/world/WorldConfig.js` 的 `chunks.placeholder` 中。中景只在详细窗口外一圈构建，进入详细窗口时跟随积木的逐列进度退场；最远一圈仍用原占位。
+前两档可以单独切换 **Brick seams**。顶面砖缝按地形 cell 尺寸重复，侧面按实际砖层高度重复；细到屏幕分辨不出来时淡出。范围和默认值在 `src/world/WorldConfig.js` 的 `chunks.placeholder` 中。低空时，中景在详细窗口外一圈构建，进入详细窗口时跟随积木的逐列进度退场；外圈使用粗盒占位。
 
-## 一次桌面短测
+## 历史桌面短测（2026-11-24）
 
-Windows Chrome / WebGPU（NVIDIA Lovelace），960×540，像素比 1。相同 seed，在混合生态试飞场景用追尾镜头从 `(13, 4.5, 36)` 沿 X 飞到 `(55, 4.5, 36)`，每档预热后取 180 帧。CPU 和 GPU 是整帧各自的中位耗时，P95 是两次显示帧之间的间隔。
+当时使用混合生态试飞场景，数据对应高度 LOD 接入前的版本。Windows Chrome / WebGPU（NVIDIA Lovelace），960×540，像素比 1。相同 seed，用追尾镜头从 `(13, 4.5, 36)` 沿 X 飞到 `(55, 4.5, 36)`，每档预热后取 180 帧。CPU 和 GPU 是整帧各自的中位耗时，P95 是两次显示帧之间的间隔。
 
 | 方案 | CPU 中位 | GPU 中位 | 帧间隔 P95 |
 | --- | ---: | ---: | ---: |

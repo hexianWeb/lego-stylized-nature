@@ -2,9 +2,7 @@
 
 ## Goal
 
-Add visible wing airflow to the player aircraft using the frozen-sampling ribbon technique from `f:\temp\aircraft_webgpu_frozen_airflow_optimized_demo.html`.
-
-The effect should make aircraft motion feel faster and more aerodynamic without changing flight physics. It should appear whenever the aircraft has meaningful speed, and it should become stronger while the player is actively accelerating.
+The player aircraft uses world-space ribbon trails to show airflow over both wings. At cruising speed the trails are visible, and aircraft boost makes them brighter.
 
 ## Scope
 
@@ -14,7 +12,7 @@ This design covers:
 - world-space sample emission from configurable wing anchors
 - fixed-capacity ring buffers for low-GC runtime updates
 - ribbon mesh rebuilding from typed arrays each frame
-- speed-driven visibility with acceleration-driven intensity boost
+- speed-driven visibility with boost-driven opacity
 - config-driven tuning in `worldConfig.player.aircraft.wingAirflow`
 - debug controls under the existing Player Aircraft panel
 - focused tests for config normalization and sample/ribbon behavior
@@ -26,12 +24,9 @@ This design does not cover:
 - collision, lift, stall, or wind gameplay
 - sound
 - GPU compute particles
-- post-processing speed-line replacement
 - minimap or HUD changes
 
-## Reference Behavior
-
-The reference demo implements airflow as frozen world-space samples:
+## World-Space Trails
 
 1. Add one left and one right anchor to the aircraft.
 2. Each side records recent anchor positions in a fixed-capacity ring buffer.
@@ -41,16 +36,16 @@ The reference demo implements airflow as frozen world-space samples:
 6. Sharp direction changes can break a ribbon segment.
 7. A soft alpha texture shapes the ribbon so each segment fades along length and width.
 
-The project version should use this same principle, adapted to the existing `PlayerAircraft` lifecycle and world scale.
+The effect root cancels the aircraft model's world transform so previously emitted samples stay in world space as the aircraft moves and turns.
 
 ## Visual Behavior
 
-Airflow appears when aircraft speed is above a small threshold. It is not tied only to the `W` key.
+Airflow appears when aircraft speed is above a small threshold.
 
 The target behavior:
 
 - cruising or gliding with speed: airflow remains visible
-- active forward acceleration: airflow opacity and presence increase
+- boost: airflow opacity increases with the aircraft's smoothed boost value
 - low speed or stopped: new samples stop and old samples fade out by lifetime
 - sharp turns: ribbon segments can break instead of forming long stretched triangles
 - fast straight movement: ribbon appears smoother and longer
@@ -59,40 +54,21 @@ This preserves motion history around turns while making acceleration feel more f
 
 ## Architecture
 
-Add a new module:
-
-```text
-src/world/player/wingAirflowVFX.js
-```
-
-The module should expose:
-
-- `DEFAULT_WING_AIRFLOW_CONFIG`
-- `normalizeWingAirflowConfig(config)`
-- `createWingAirflowVFX(parent, config)`
+`wingAirflowVFX.js` exports `DEFAULT_WING_AIRFLOW_CONFIG`, `normalizeWingAirflowConfig(config)`, and `createWingAirflowVFX(parent, config)`.
 
 `PlayerAircraft` owns the effect:
 
 - normalize `playerConfig.wingAirflow` in the constructor
 - create the effect after the aircraft model and visual root are available
 - update it from `PlayerAircraft.update()` after motion and transforms are applied
-- pass `delta`, `elapsed`, world camera, aircraft state, motion max speed, and current input
+- pass `delta`, `elapsed`, the active world camera, aircraft state, motion max speed, and `state.boost` as `input.thrustInput`
 - dispose it from `PlayerAircraft.dispose()`
 
 The VFX object should own its scene objects, generated textures, geometry attributes, and materials. It should not reach into world terrain, chunk manager, prefab placement, or renderer internals.
 
 ## Anchor Placement
 
-Use two local anchors attached to the aircraft group or visual root. Initial defaults should be tuned around the current `fly.glb` scale:
-
-```js
-anchors: {
-  wingHalfWidth: 0.78,
-  outwardOffset: 0.12,
-  backOffset: -0.10,
-  upOffset: 0.03
-}
-```
+Each airframe supplies its own `wingAnchors`. The model and sprite airframes define them in `modelAircraft.js` and `spriteAircraft.js`. A `wingAirflow.anchors` entry in the aircraft configuration can override individual values.
 
 The effective local anchor positions are:
 
@@ -101,7 +77,7 @@ left:  [-(wingHalfWidth + outwardOffset), upOffset, backOffset]
 right: [ wingHalfWidth + outwardOffset, upOffset, backOffset]
 ```
 
-If visual testing shows the model's local axes differ from this assumption, keep the config semantic names and adjust only the mapping inside the module.
+The effect converts both local anchor positions to world space before recording samples.
 
 ## Sampling Model
 
@@ -112,16 +88,16 @@ Each side keeps fixed arrays:
 - `age`: `Float32Array(capacity)`
 - `speed`: `Float32Array(capacity)`
 
-Recommended defaults:
+### Sampling Defaults in `WorldConfig`
 
 ```js
 sampleLife: 0.56,
 emitInterval: 0.034,
-minEmitDistance: 0.045,
-maxSamples: 18,
+minEmitDistance: 0.050,
+maxSamples: 15,
 capacity: 32,
 minSpeedRatio: 0.04,
-breakAngleDeg: 68
+breakAngleDeg: 62
 ```
 
 On update:
@@ -143,20 +119,20 @@ Each side owns one dynamic `THREE.BufferGeometry` with preallocated arrays:
 - uvs: `(capacity - 1) * 4 * 2`
 - indices: `(capacity - 1) * 6`
 
-Each connected pair of samples writes one quad. Quads should billboard against the active camera by crossing segment tangent with camera direction. This matches the reference demo and keeps the airflow readable from the current orthographic camera.
+Each connected pair of samples writes one quad. The quad faces the active camera by crossing the sample tangent with the direction from the sample to the camera.
 
-Segment width should vary by lifetime:
+Segment width depends on the sample's age and speed ratio.
 
 ```text
 life = age / sampleLife
 bell = sin(PI * life) ^ bellPower
-width = baseWidth * mix(tipWidthRatio, 1, bell)
+width = baseWidth * mix(tipWidthRatio, 1, bell) * (0.72 + 0.28 * speedRatio)
 ```
 
-Recommended defaults:
+### Ribbon Defaults in `WorldConfig`
 
 ```js
-width: 0.09,
+width: 0.040,
 tipWidthRatio: 0,
 bellPower: 1.35,
 verticalOffset: 0.045
@@ -164,31 +140,26 @@ verticalOffset: 0.045
 
 ## Material
 
-Use a generated `THREE.CanvasTexture` as the alpha shape. The texture should fade at the front, back, and sides, with a soft bright center. This avoids adding a TSL shader for the first version and keeps the effect compatible with the current WebGPU renderer.
+The ribbon's `THREE.MeshBasicMaterial` uses a generated `THREE.CanvasTexture` with a soft center that fades toward the edges.
 
-Recommended material defaults:
+### Material Defaults in `WorldConfig`
 
 ```js
 color: '#f7fbff',
 opacity: 0.54,
 speedOpacity: 0.48,
-accelerationBoost: 0.35,
+accelerationBoost: 0.37,
 pulseStrength: 0.01,
-additive: false
+additive: true
 ```
 
-Runtime opacity should combine:
+Runtime opacity combines the base opacity, contributions from speed and boost, and a small optional pulse. The boost contribution scales with the speed ratio.
 
-- base opacity
-- speed ratio contribution
-- positive thrust input contribution
-- small optional pulse
-
-The effect should stay readable with normal blending first. Additive blending can remain a debug/config option, but it should not be the default unless visual testing shows normal blending is too flat.
+The `additive` setting switches between additive and normal blending.
 
 ## Debug Controls
 
-Extend `PlayerAircraft.debuggerInit(debug)` with a `Wing Airflow` folder. Include:
+The debug pane places the controls in `Player Aircraft` → `Wing Airflow`.
 
 - `enabled`
 - `outwardOffset`
@@ -204,7 +175,8 @@ Extend `PlayerAircraft.debuggerInit(debug)` with a `Wing Airflow` folder. Includ
 - `speedOpacity`
 - `accelerationBoost`
 - `color`
-- optional `showAnchors`
+- `additive`
+- `showAnchors`
 
 Changing `enabled` should toggle the effect root visibility. Parameters should affect the next update without requiring world regeneration.
 
@@ -216,7 +188,7 @@ The VFX module owns:
 - two dynamic geometries
 - generated canvas texture
 - materials
-- optional anchor debug sprites
+- two anchor debug markers
 
 `dispose()` must remove the root from its parent and dispose owned geometries, materials, and generated textures.
 
@@ -227,27 +199,23 @@ No GLB resource or aircraft model material should be mutated by the airflow syst
 - Invalid numeric config values fall back to defaults.
 - `maxSamples` cannot exceed `capacity`.
 - `capacity` must be at least 2.
-- If the effect is disabled, update should be a no-op except optional visibility cleanup.
-- If no camera is provided, skip ribbon rebuild for that frame instead of throwing.
+- Disabling the effect clears its sample history and hides both trails.
+- Without a camera, the effect hides the ribbons for that frame.
 
 ## Integration Points
 
-Expected files:
-
 - `src/world/player/wingAirflowVFX.js`
-  - new VFX implementation and testable helpers
+  - ribbon implementation and sampling helpers
 - `src/world/player/PlayerAircraft.js`
   - normalize config, create/update/dispose VFX, add debug bindings
 - `src/world/WorldConfig.js`
-  - add `player.aircraft.wingAirflow`
+  - `player.aircraft.wingAirflow` defaults
 - `test/wingAirflowVFX.test.js`
   - focused utility and behavior tests
 - `test/playerAircraftConfig.test.js`
-  - assert default config exists and is enabled
+  - check the default airflow configuration
 - `test/playerAircraftSystem.test.js`
-  - assert player owns and disposes airflow when enabled
-
-`World`, `ChunkManager`, `ChunkRenderSlot`, prefab placement, and renderer post-processing should not need structural changes.
+  - cover trail behavior during pause, reset, and map-boundary crossings
 
 ## Testing
 
@@ -257,7 +225,7 @@ Automated tests should cover:
 - `maxSamples` clamps to `capacity`
 - low speed does not emit samples
 - meaningful speed emits samples after interval and distance gates
-- positive thrust input increases resolved opacity/intensity
+- boost increases ribbon opacity
 - expired samples are removed by lifetime
 - sharp tangent changes can prevent segment connection
 - disposing the VFX removes scene objects and disposes owned resources
@@ -267,19 +235,18 @@ Manual verification should check:
 
 - airflow appears around both wings once the aircraft gains speed
 - airflow remains visible while gliding with speed
-- pressing `W` makes the airflow stronger
+- applying boost makes the airflow brighter
 - old trails fade out cleanly when stopping
 - sharp turns do not create broken giant triangles
 - debug controls tune anchors and width live
-- `npm run build` succeeds
+- `pnpm build` succeeds
 
 ## Acceptance Criteria
 
 - The aircraft has visible left and right wing airflow in normal gameplay.
-- Airflow appears based on speed, not only while pressing acceleration.
-- Forward acceleration makes the airflow stronger.
-- The effect uses bounded buffers and does not allocate per frame during normal updates.
+- Airflow remains visible at cruise speed.
+- Boost makes the airflow brighter.
+- Sampling and ribbon geometry reuse fixed-capacity buffers.
 - The VFX is owned and disposed by `PlayerAircraft`.
 - Tuning lives in `worldConfig.player.aircraft.wingAirflow`.
 - Debug controls expose the major visual parameters.
-- Existing terrain, chunk streaming, prefab, engine flame, and speed-line systems continue to work.
