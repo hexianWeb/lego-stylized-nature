@@ -29,7 +29,7 @@ export default class Environment {
   /**
    * @param {THREE.Scene} scene
    */
-  constructor(scene, flightAtmosphere = null) {
+  constructor(scene, flightAtmosphere = null, { shadowMapSize = 2048 } = {}) {
     this.scene = scene
     this.envMap = null
     this.envMapRenderTarget = null
@@ -62,7 +62,7 @@ export default class Environment {
     this.directionalLight = new THREE.DirectionalLight(DAYLIGHT_COLOR, 1.45)
     this.directionalLight.position.set(-8, 23, -10)
     this.directionalLight.castShadow = true
-    this.directionalLight.shadow.mapSize.set(1024 * 2, 1024 * 2)
+    this.directionalLight.shadow.mapSize.set(shadowMapSize, shadowMapSize)
     this.directionalLight.shadow.bias = -0.0011
     this.directionalLight.shadow.normalBias = 0.035
     this.directionalLight.shadow.radius = 2.0

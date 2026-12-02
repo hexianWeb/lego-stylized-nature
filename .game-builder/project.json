@@ -11,6 +11,6 @@
   },
   "resource": "https://zaohua.qq.com/mcp-servers/vag-web/mcp",
   "support_pc": true,
-  "support_mobile": false,
-  "recommended_capabilities": []
+  "support_mobile": true,
+  "recommended_capabilities": ["game.multiplayer"]
 }

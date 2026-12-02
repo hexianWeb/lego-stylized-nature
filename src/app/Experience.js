@@ -3,6 +3,7 @@ import ExplorerAudio from '../audio/ExplorerAudio.js'
 import Debug from '../debug/Debug.js'
 import { createPerformancePanel } from '../debug/panels/PerformancePanel.js'
 import Renderer from '../renderer/Renderer.js'
+import { selectRenderQuality } from '../renderer/renderQuality.js'
 import Sizes from '../systems/Sizes.js'
 import Time from '../systems/Time.js'
 import ExplorerUI from '../ui/ExplorerUI.js'
@@ -31,15 +32,19 @@ export default class Experience {
     this.debug = new Debug()
     this.sizes = new Sizes(canvas)
     this.time = new Time()
+    const quality = selectRenderQuality()
     this.renderer = new Renderer({
       canvas,
       postProcessing: worldConfig.postProcessing,
       trackTimestamp: this.debug.active,
+      antialias: quality.antialias,
     })
 
     this.scene = new THREE.Scene()
     const aircraft = worldConfig.player.aircraft
-    this.environment = new Environment(this.scene, aircraft.enabled ? aircraft.atmosphere : null)
+    this.environment = new Environment(this.scene, aircraft.enabled ? aircraft.atmosphere : null, {
+      shadowMapSize: quality.shadowMapSize,
+    })
 
     this.worldCamera = new WorldCamera(this.sizes)
     this.scene.add(this.worldCamera.instance)

@@ -1,5 +1,5 @@
-import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import * as THREE from 'three/webgpu'
 
 export const BRICK_LOD_DEFAULTS = Object.freeze({
   enabled: true,
@@ -147,7 +147,8 @@ export default class BrickLOD {
     this.studPixels = 0
     this._size = new THREE.Vector2()
     this._apply = (object) => {
-      if (object.setBrickLOD) object.setBrickLOD(this.geometries[this.level])
+      if (object.setBrickLOD)
+        object.setBrickLOD(this.geometries[this.level])
       else if (object.isInstancedMesh && this.geometries.includes(object.geometry))
         object.geometry = this.geometries[this.level]
     }

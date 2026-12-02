@@ -5,6 +5,8 @@ import { createTerrainColorSettings } from './bricks/terrainColorScheme.js'
 import { CHUNK_TRANSITION_DEFAULTS } from './chunks/ChunkColumnTransition.js'
 import { DEFAULT_AIRCRAFT_CONFIG } from './player/aircraftMotion.js'
 
+const renderQuality = selectRenderQuality()
+
 export const worldConfig = {
   biomeId: 'autumnForest',
   seed: 20260608,
@@ -17,6 +19,7 @@ export const worldConfig = {
     maxHeight: 64,
     layerHeight: 0.095,
     cellSize: 0.2,
+    castShadow: renderQuality.name !== 'mobile',
     brickLOD: { ...BRICK_LOD_DEFAULTS },
     studShading: { ...STUD_SHADING_DEFAULTS },
     material: {
@@ -80,7 +83,7 @@ export const worldConfig = {
   },
   chunks: {
     enabled: true,
-    size: selectRenderQuality().name === 'mobile' ? 84 : 96,
+    size: renderQuality.name === 'mobile' ? 84 : 96,
     /** Must cover terrain AO sampleDistances (max 8) and placement neighbor lookups. */
     halo: 8,
     windowRadius: 1,

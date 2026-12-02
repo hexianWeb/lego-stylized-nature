@@ -36,7 +36,7 @@ export default class TerrainBrickRenderer {
       this.mesh = new THREE.InstancedMesh(this.brickGeometry, this.material, this.capacity)
       this.mesh.name = 'TerrainBrickInstances'
       this.mesh.userData.streamingChunk = true
-      this.mesh.castShadow = true
+      this.mesh.castShadow = this.config.terrain?.castShadow !== false
       this.mesh.receiveShadow = true
       this.group.add(this.mesh)
     }

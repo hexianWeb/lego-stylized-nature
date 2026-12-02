@@ -44,12 +44,12 @@ export default class Renderer {
    *   }
    * }} options
    */
-  constructor({ canvas, postProcessing = {}, trackTimestamp = false }) {
+  constructor({ canvas, postProcessing = {}, trackTimestamp = false, antialias = true }) {
     this.instance = new THREE.WebGPURenderer({
       canvas,
       forceWebGL: false,
       trackTimestamp,
-      antialias: true,
+      antialias,
     })
     this.instance.outputColorSpace = THREE.SRGBColorSpace
     this.instance.toneMapping = THREE.ACESFilmicToneMapping

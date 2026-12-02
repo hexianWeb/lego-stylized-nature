@@ -13,7 +13,7 @@ const MOBILE_QUALITY = Object.freeze({
   maxPixelRatio: 1.5,
   maxGeometryPixelRatio: 1,
   supersamplePixelBudget: 1_000_000,
-  antialias: true,
+  antialias: false,
   postProcessing: false,
   shadowMapSize: 1024,
 })

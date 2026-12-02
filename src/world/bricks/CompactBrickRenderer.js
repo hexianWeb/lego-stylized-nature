@@ -80,7 +80,9 @@ export default class CompactBrickRenderer {
     this.sphere.center.fromArray(batch.center)
     this.sphere.radius = batch.radius
     this.setBase(this.base)
-    this.mesh.castShadow = this.kind !== 'water' || this.config.water?.castShadow !== false
+    this.mesh.castShadow = this.kind === 'terrain'
+      ? this.config.terrain?.castShadow !== false
+      : this.kind !== 'water' || this.config.water?.castShadow !== false
     this.mesh.visible = true
     this.updateInstanceColors()
   }
